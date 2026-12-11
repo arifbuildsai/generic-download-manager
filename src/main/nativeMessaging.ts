@@ -146,6 +146,56 @@ const WIN_VENDORS = [
   "HKCU\\SOFTWARE\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts\\",
 ];
 
+/**
+ * Register the native host with every known extension ID:
+ *  - the fixed dev ID (derived from the manifest `key`, used by "Load unpacked")
+ *  - the Chrome Web Store ID(s), discovered from an env var or a settings file,
+ *    so the store build and the dev build can coexist.
+ */
+export function extensionIds(reg: HostRegistration): string[] {
+  const ids = new Set<string>();
+  if (reg.extensionId) ids.add(reg.extensionId);
+  // GDM_STORE_EXTENSION_ID=... lets us add the store ID without a code change
+  const env = process.env.GDM_STORE_EXTENSION_ID;
+  if (env) ids.add(env.trim());
+  // persisted list of store IDs (written once the store ID is known)
+  const listFile = path.join(hostDirOrTemp(), "store-ids.txt");
+  try {
+    for (const line of fs.readFileSync(listFile, "utf8").split(/\r?\n/)) {
+      const id = line.trim();
+      if (/^[a-p]{32}$/.test(id)) ids.add(id);
+    }
+  } catch {
+    /* no store IDs yet */
+  }
+  return [...ids];
+}
+
+function hostDirOrTemp(): string {
+  return process.env.GDM_HOST_DIR || path.join(appTmp(), "gdm");
+}
+/** userData inside the app (persistent), temp dir for plain-node tests. */
+function appTmp(): string {
+  try {
+    return require("electron").app.getPath("userData");
+  } catch {
+    return os.tmpdir();
+  }
+}
+
+/** Persist a Chrome Web Store extension ID so the native host accepts it. */
+export function addStoreExtensionId(id: string): void {
+  if (!/^[a-p]{32}$/.test(id)) throw new Error(`not an extension id: ${id}`);
+  const listFile = path.join(hostDirOrTemp(), "store-ids.txt");
+  fs.mkdirSync(path.dirname(listFile), { recursive: true });
+  const have = new Set(
+    fs.existsSync(listFile) ? fs.readFileSync(listFile, "utf8").split(/\r?\n/) : []
+  );
+  have.add(id);
+  have.delete("");
+  fs.writeFileSync(listFile, [...have].join("\n") + "\n", "utf8");
+}
+
 /** Write the host launcher + manifests and register them with the browsers. */
 export function registerNativeHost(reg: HostRegistration): void {
   const hostDir = reg.hostDir;
@@ -166,12 +216,13 @@ export function registerNativeHost(reg: HostRegistration): void {
     fs.writeFileSync(launcher, `#!/bin/sh\nexec ${quoted}\n`, { mode: 0o755 });
   }
 
+  const ids = extensionIds(reg);
   const chromeManifest = {
     name: NATIVE_HOST_ID,
     description: "GDM native messaging host",
     path: launcher,
     type: "stdio",
-    allowed_origins: reg.extensionId ? [`chrome-extension://${reg.extensionId}/`] : [],
+    allowed_origins: ids.map((id) => `chrome-extension://${id}/`),
   };
   const manifestPath = path.join(hostDir, NATIVE_HOST_ID + ".json");
   fs.writeFileSync(manifestPath, JSON.stringify(chromeManifest, null, 2));

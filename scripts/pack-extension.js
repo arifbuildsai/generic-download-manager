@@ -37,7 +37,18 @@ function walk(dir, base = "") {
   return out;
 }
 
-const files = walk(extDir);
+/** Manifest tweaks required by the Chrome Web Store:
+ *  - `key` is a local-dev convenience and is REJECTED on upload;
+ *    the store assigns its own ID from the uploaded key.
+ */
+function storeManifest() {
+  const m = JSON.parse(fs.readFileSync(path.join(extDir, "manifest.json"), "utf8"));
+  delete m.key;
+  return JSON.stringify(m, null, 2);
+}
+
+const files = walk(extDir).filter((f) => f.rel !== "manifest.json");
+files.unshift({ rel: "manifest.json", full: path.join(extDir, "manifest.json") }); // content replaced below
 console.log("packing", files.length, "files:");
 
 /* local file header + deflated data per entry; data descriptor not needed */
@@ -51,7 +62,8 @@ const dosDate = (d) =>
   (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xffff;
 
 for (const f of files) {
-  const data = fs.readFileSync(f.full);
+  let data = fs.readFileSync(f.full);
+  if (f.rel === "manifest.json") data = Buffer.from(storeManifest(), "utf8");
   const comp = zlib.deflateRawSync(data, { level: 9 });
   const name = Buffer.from(f.rel, "utf8");
   const useDeflate = comp.length < data.length;
