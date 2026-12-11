@@ -35,7 +35,8 @@
     "dist": "npm run build && electron-builder",
     "dist:win": "npm run build && electron-builder --win",
     "dist:mac": "npm run build && electron-builder --mac",
-    "dist:linux": "npm run build && electron-builder --linux"
+    "dist:linux": "npm run build && electron-builder --linux",
+    "dist:store": "npm run build && electron-builder --win appx"
   },
   "devDependencies": {
     "electron": "^33.0.0",
@@ -92,6 +93,17 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Generic Download Manager"
+    },
+    "appx": {
+      "displayName": "Generic Download Manager",
+      "applicationId": "GDM.DownloadManager",
+      "identityName": "YOURPARTNERID.GenericDownloadManager",
+      "publisher": "CN=YOUR-PARTNER-CENTER-PUBLISHER-ID",
+      "publisherDisplayName": "arifbuildsai",
+      "languages": ["en-US"],
+      "backgroundColor": "#16233f",
+      "showNameOnTiles": true,
+      "setBuildNumber": true
     },
     "mac": {
       "target": [

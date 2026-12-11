@@ -10,9 +10,9 @@ const { spawn } = require("child_process");
 const { SegmentedDownloader } = require(path.join(__dirname, "..", "dist", "main", "engine", "Downloader"));
 
 const url = "http://127.0.0.1:4661/big.bin";
-const tmp = path.join(os.tmpdir(), "photondm-crash.part");
-const dest = path.join(os.tmpdir(), "photondm-crash-out.bin");
-const ckpt = tmp + ".photon.json";
+const tmp = path.join(os.tmpdir(), "GDM-crash.part");
+const dest = path.join(os.tmpdir(), "GDM-crash-out.bin");
+const ckpt = tmp + ".gdm.json";
 const opts = () => ({ url, filePath: dest, tempPath: tmp, connections: 8, maxBytesPerSecond: 3000000 });
 
 if (process.argv[2] === "phaseA") {
@@ -23,7 +23,7 @@ if (process.argv[2] === "phaseA") {
     totalDownloaded: 0, speedBps: 0, createdAt: Date.now(),
   };
   const dl = new SegmentedDownloader(state, opts());
-  const logf = path.join(os.tmpdir(), "photondm-crash-diag.log");
+  const logf = path.join(os.tmpdir(), "GDM-crash-diag.log");
   try { fs.unlinkSync(logf); } catch {}
   const t0 = Date.now();
   const mon = setInterval(() => {
@@ -42,7 +42,7 @@ const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest
   for (const f of [tmp, ckpt, dest]) { try { fs.unlinkSync(f); } catch {} }
 
   const child = spawn(process.execPath, [__filename, "phaseA"], {
-    env: { ...process.env, PHOTON_CHECKPOINT_MS: "400" },
+    env: { ...process.env, GDM_CHECKPOINT_MS: "400" },
     stdio: "ignore",
   });
   await new Promise((r) => child.on("exit", r));
@@ -68,7 +68,7 @@ const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest
   await Promise.race([done, sleep(120000)]);
   const secs = (Date.now() - t0) / 1000;
 
-  const hashOK = state.status === "completed" && sha(dest) === sha(path.join(os.tmpdir(), "photondm-ref.bin"));
+  const hashOK = state.status === "completed" && sha(dest) === sha(path.join(os.tmpdir(), "GDM-ref.bin"));
   const checks = {
     checkpointSaved: crashSegs > 0,
     crashedMidway: crashBytes > 0 && crashBytes < crashFileSize,

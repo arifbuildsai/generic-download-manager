@@ -16,6 +16,32 @@ const fmtSize = (b) => {
 };
 const fmtSpeed = (b) => (b ? fmtSize(b) + "/s" : "0 KB/s");
 
+const STATUS_LABEL = {
+  queued: "Queued",
+  downloading: "Downloading",
+  paused: "Paused",
+  completed: "Complete",
+  error: "Error",
+};
+
+const KIND = {
+  Compressed: { letter: "Z", color: "#8e6bd6" },
+  Documents: { letter: "D", color: "#1a73e8" },
+  Programs: { letter: "P", color: "#e8710a" },
+  Music: { letter: "M", color: "#12a594" },
+  Video: { letter: "V", color: "#c2410c" },
+  Images: { letter: "I", color: "#0f766e" },
+  Other: { letter: "F", color: "#6b7280" },
+};
+
+/** Bytes actually on disk for a task (never more than its own segment length). */
+function doneBytes(t) {
+  if (!Array.isArray(t.segments) || !t.segments.length) return t.totalDownloaded || 0;
+  let n = 0;
+  for (const s of t.segments) n += Math.min(s.downloaded || 0, s.end - s.start);
+  return n;
+}
+
 function render() {
   const tbody = $("#rows");
   const rows = [...state.tasks.values()].filter(
@@ -28,26 +54,58 @@ function render() {
     tr.dataset.id = t.id;
     if (t.id === state.selected) tr.classList.add("selected");
 
+    const size = t.fileSize || 0;
+    const done = doneBytes(t);
+    const pct = size > 0 ? Math.min(100, (done / size) * 100) : 0;
+
+    // type badge
+    const ico = document.createElement("td");
+    ico.className = "cell-ico";
+    const kind = KIND[t.category] || KIND.Other;
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = kind.letter;
+    badge.style.background = kind.color;
+    badge.title = t.category || "Other";
+    ico.appendChild(badge);
+
     // name cell
     const name = document.createElement("td");
+    name.className = "cell-name";
     name.textContent = t.fileName || t.url;
-    name.title = t.url;
+    name.title = (t.fileName ? t.fileName + "\n" : "") + t.url;
 
-    // progress with segment visualization
+    // progress: one fixed-width cell = segmented bar + percent, nothing may overflow
     const prog = document.createElement("td");
-    prog.appendChild(buildProgress(t));
+    prog.className = "cell-progress";
+    const wrap = document.createElement("div");
+    wrap.className = "pwrap";
+    const bar = buildProgress(t);
+    bar.title = `${pct.toFixed(1)}% · ${fmtSize(done)} of ${size ? fmtSize(size) : "?"}` +
+      (t.segments && t.segments.length > 1 ? ` · ${t.segments.length} connections` : "");
+    const pctText = document.createElement("span");
+    pctText.className = "pct";
+    pctText.textContent = size > 0 ? Math.floor(pct) + "%" : "";
+    wrap.append(bar, pctText);
+    prog.appendChild(wrap);
 
-    const size = document.createElement("td");
-    size.textContent = fmtSize(t.fileSize || t.totalDownloaded);
+    const sizeCell = document.createElement("td");
+    sizeCell.className = "cell-size";
+    if (!size) sizeCell.textContent = fmtSize(done);
+    else if (t.status === "completed") sizeCell.textContent = fmtSize(size);
+    else sizeCell.textContent = `${fmtSize(done)} / ${fmtSize(size)}`;
+    sizeCell.title = sizeCell.textContent;
 
     const speed = document.createElement("td");
+    speed.className = "cell-speed";
     speed.textContent = t.status === "downloading" ? fmtSpeed(t.speedBps) : "-";
 
     const status = document.createElement("td");
-    status.className = "status " + (t.status || "");
-    status.textContent = t.status || "";
+    status.className = "cell-status status " + (t.status || "");
+    status.textContent = STATUS_LABEL[t.status] || t.status || "";
+    if (t.error) status.title = t.error;
 
-    tr.append(name, prog, size, speed, status);
+    tr.append(ico, name, prog, sizeCell, speed, status);
     tr.addEventListener("click", () => {
       state.selected = t.id;
       render();
@@ -65,26 +123,21 @@ function buildProgress(t) {
   const box = document.createElement("div");
   box.className = "progress";
   const size = t.fileSize || 0;
-  if (size > 0 && Array.isArray(t.segments)) {
+  if (size > 0 && Array.isArray(t.segments) && t.segments.length) {
     for (const s of t.segments) {
-      const len = s.end - s.start;
-      const doneW = Math.min(s.downloaded / len, 1) * (100 / t.segments.length);
+      const downloaded = Math.min(s.downloaded || 0, s.end - s.start);
       const fill = document.createElement("div");
       fill.className = "fill";
       fill.style.left = (s.start / size) * 100 + "%";
-      fill.style.width = (s.downloaded / size) * 100 + "%";
+      fill.style.width = (downloaded / size) * 100 + "%";
       box.appendChild(fill);
-      const marker = document.createElement("div");
-      marker.className = "marker";
-      marker.style.left = (s.start / size) * 100 + "%";
-      box.appendChild(marker);
+      if (s.start > 0) {
+        const marker = document.createElement("div");
+        marker.className = "marker";
+        marker.style.left = (s.start / size) * 100 + "%";
+        box.appendChild(marker);
+      }
     }
-  } else if (t.status === "downloading") {
-    const fill = document.createElement("div");
-    fill.className = "fill";
-    fill.style.width = "100%";
-    fill.style.background = "linear-gradient(90deg,#8ab4f8,#4285f4)";
-    box.appendChild(fill);
   }
   return box;
 }

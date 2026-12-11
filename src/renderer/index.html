@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
-  <title>GDM</title>
+  <title>Generic Download Manager</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -31,14 +31,22 @@
 
       <main id="list-wrap">
         <table id="tasklist">
+          <colgroup>
+            <col class="col-ico" />
+            <col class="col-name" />
+            <col class="col-progress" />
+            <col class="col-size" />
+            <col class="col-speed" />
+            <col class="col-status" />
+          </colgroup>
           <thead>
             <tr>
-              <th style="width: 34px"></th>
+              <th class="col-ico"></th>
               <th>Name</th>
-              <th style="width: 240px">Progress</th>
-              <th style="width: 90px">Size</th>
-              <th style="width: 90px">Speed</th>
-              <th style="width: 80px">Status</th>
+              <th>Progress</th>
+              <th class="right">Size</th>
+              <th class="right">Speed</th>
+              <th class="right">Status</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>

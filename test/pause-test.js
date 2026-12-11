@@ -11,14 +11,14 @@ const { SegmentedDownloader } = require(path.join(__dirname, "..", "dist", "main
 
 const url = process.argv[2] || "http://127.0.0.1:4661/big.bin";
 const limit = parseInt(process.argv[3] || "2000000", 10); // 2 MB/s
-const tmp = path.join(os.tmpdir(), "photondm-pause.part");
-const dest = path.join(os.tmpdir(), "photondm-pause-out.bin");
+const tmp = path.join(os.tmpdir(), "GDM-pause.part");
+const dest = path.join(os.tmpdir(), "GDM-pause-out.bin");
 
 const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
-  for (const f of [tmp, tmp + ".photon.json", dest]) { try { fs.unlinkSync(f); } catch {} }
+  for (const f of [tmp, tmp + ".gdm.json", dest]) { try { fs.unlinkSync(f); } catch {} }
 
   const state = {
     id: "pause", url, filePath: dest, tempPath: tmp, fileName: "pause.bin",
@@ -39,7 +39,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const elapsed = (Date.now() - t0) / 1000;
   peak = Math.max(peak, state.speedBps);
 
-  const checkpoint = tmp + ".photon.json";
+  const checkpoint = tmp + ".gdm.json";
   const saved = fs.existsSync(checkpoint) ? JSON.parse(fs.readFileSync(checkpoint, "utf8")) : null;
   const partial = fs.existsSync(tmp) ? fs.statSync(tmp).size : 0;
 
@@ -62,7 +62,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const finished = state.status === "completed";
   const finalHash = finished ? sha(dest) : null;
-  const ref = sha(path.join(os.tmpdir(), "photondm-ref.bin"));
+  const ref = sha(path.join(os.tmpdir(), "GDM-ref.bin"));
 
   const checks2 = {
     resumedToCompletion: finished,

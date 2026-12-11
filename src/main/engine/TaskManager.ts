@@ -1,5 +1,5 @@
 /**
- * PhotonDM TaskManager — owns all download tasks, persists them, routes files
+ * GDM TaskManager — owns all download tasks, persists them, routes files
  * into categories, and exposes an IPC surface to the renderer.
  */
 import { EventEmitter } from "events";
@@ -11,7 +11,7 @@ import { SegmentedDownloader, TaskState, TaskOptions } from "./Downloader";
 import { categorize } from "../categories";
 
 export interface TaskManagerOptions {
-  downloadDir: string; // e.g. C:\\Users\\X\\Downloads\\PhotonDM
+  downloadDir: string; // e.g. C:\\Users\\X\\Downloads\\GDM
   tempDir: string;
   maxConnections: number; // global default (1..32)
 }

@@ -8,12 +8,12 @@ const url = "http://127.0.0.1:4661/big.bin";
 const limit = parseInt(process.argv[2] || "2000000", 10);
 const doPause = process.argv[3] === "pause";
 const conns = parseInt(process.argv[4] || "8", 10);
-const tmp = path.join(os.tmpdir(), "photondm-thr.part");
-const dest = path.join(os.tmpdir(), "photondm-thr-out.bin");
+const tmp = path.join(os.tmpdir(), "GDM-thr.part");
+const dest = path.join(os.tmpdir(), "GDM-thr-out.bin");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
-  for (const f of [tmp, tmp + ".photon.json", dest]) { try { fs.unlinkSync(f); } catch {} }
+  for (const f of [tmp, tmp + ".gdm.json", dest]) { try { fs.unlinkSync(f); } catch {} }
   const state = {
     id: "thr", url, filePath: dest, tempPath: tmp, fileName: "thr.bin",
     status: "queued", fileSize: 0, resumable: false, segments: [],
@@ -41,7 +41,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await dl.pause();
     clearInterval(mon);
     console.log("after pause status=", state.status, "total=", state.totalDownloaded, "segments=", JSON.stringify(state.segments));
-    const cp = tmp + ".photon.json";
+    const cp = tmp + ".gdm.json";
     console.log("checkpoint exists=", fs.existsSync(cp), fs.existsSync(cp) ? "segSaved=" + JSON.parse(fs.readFileSync(cp, "utf8")).segments.length : "");
     process.exit(0);
   }

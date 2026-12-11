@@ -1,5 +1,5 @@
 /**
- * PhotonDM segmented download engine.
+ * GDM segmented download engine.
  *
  * Behavior modeled on IDM's public documentation (dynamic file segmentation,
  * in-half division rule, connection reuse, crash-safe checkpoints) — original
@@ -58,7 +58,7 @@ export interface TaskState {
 
 const MIN_SPLIT = 1 << 20; // 1 MB minimum segment to split
 // persist positions several times per minute (GDM_CHECKPOINT_MS speeds up tests)
-const CHECKPOINT_MS = Number(process.env.GDM_CHECKPOINT_MS || process.env.PHOTON_CHECKPOINT_MS || 10_000);
+const CHECKPOINT_MS = Number(process.env.GDM_CHECKPOINT_MS || process.env.GDM_CHECKPOINT_MS || 10_000);
 const RETRIES = 8;
 const RETRY_DELAY_MS = 1500;
 const STALL_TIMEOUT_MS = 6_000; // no data for 6s -> destroy request and re-issue
@@ -83,7 +83,7 @@ function httpGet(url: string, headers: Record<string, string>, sink: (res: http.
     u,
     {
       headers: {
-        "User-Agent": headers["User-Agent"] || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PhotonDM/0.1",
+        "User-Agent": headers["User-Agent"] || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GDM/0.1",
         ...headers,
       },
       // fresh TCP connection per request: destroying a response mid-stream
@@ -219,7 +219,7 @@ export class SegmentedDownloader extends EventEmitter {
     this.seg.checkpointTimer = setInterval(() => {
       try {
         fs.writeFileSync(
-          this.opts.tempPath + ".photon.json",
+          this.opts.tempPath + ".gdm.json",
           JSON.stringify(this.state, null, 2)
         );
       } catch {
@@ -555,7 +555,7 @@ export class SegmentedDownloader extends EventEmitter {
       await fsp.unlink(st.filePath);
     } catch {}
     await fsp.rename(st.tempPath, st.filePath);
-    try { fs.unlinkSync(this.opts.tempPath + ".photon.json"); } catch {}
+    try { fs.unlinkSync(this.opts.tempPath + ".gdm.json"); } catch {}
     this.emit("update", st);
     this.emit("completed", st);
   }
@@ -567,7 +567,7 @@ export class SegmentedDownloader extends EventEmitter {
     this.state.status = "paused";
     if (this.seg.checkpointTimer) clearInterval(this.seg.checkpointTimer);
     this.seg.checkpointTimer = null;
-    try { fs.writeFileSync(this.opts.tempPath + ".photon.json", JSON.stringify(this.state, null, 2)); } catch {}
+    try { fs.writeFileSync(this.opts.tempPath + ".gdm.json", JSON.stringify(this.state, null, 2)); } catch {}
     await this.seg.file?.close().catch(() => {});
     this.seg.file = null;
     this.emit("update", this.state);

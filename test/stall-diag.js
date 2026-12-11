@@ -10,8 +10,8 @@ const out = (s) => fs.appendFileSync(DIAG, s + "\n");
 const url = process.argv[2] || "http://127.0.0.1:4661/big.bin";
 const conns = parseInt(process.argv[3] || "8", 10);
 const os = require("os");
-const tmp = path.join(os.tmpdir(), "photondm-test.part");
-const dest = path.join(os.tmpdir(), "photondm-test-out.bin");
+const tmp = path.join(os.tmpdir(), "GDM-test.part");
+const dest = path.join(os.tmpdir(), "GDM-test-out.bin");
 
 (async () => {
   console.log = out; // route everything to the diag file

@@ -38,7 +38,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1080,
     height: 680,
-    minWidth: 720,
+    minWidth: 780,
     title: "Generic Download Manager",
     backgroundColor: "#f7f7f9",
     webPreferences: {

@@ -5,8 +5,8 @@ const { SegmentedDownloader } = require(path.join(__dirname, "..", "dist", "main
 const url = process.argv[2] || "https://ash-speed.hetzner.com/10MB.bin";
 const conns = parseInt(process.argv[3] || "8", 10);
 const os = require("os");
-const tmp = path.join(os.tmpdir(), "photondm-test.part");
-const dest = path.join(os.tmpdir(), "photondm-test-out.bin");
+const tmp = path.join(os.tmpdir(), "GDM-test.part");
+const dest = path.join(os.tmpdir(), "GDM-test-out.bin");
 
 (async () => {
   const state = {

@@ -64,7 +64,20 @@ body {
 .cat.active { background: var(--accent); color: #fff; }
 
 #list-wrap { flex: 1; overflow: auto; }
-#tasklist { width: 100%; border-collapse: collapse; }
+#tasklist {
+  width: 100%;
+  min-width: 600px;         /* below this the wrap scrolls instead of squeezing */
+  border-collapse: collapse;
+  table-layout: fixed;      /* columns never move: each cell owns its width */
+}
+/* proportional widths so the row always fits the window width */
+#tasklist .col-ico { width: 36px; }
+#tasklist .col-name { width: auto; }
+#tasklist .col-progress { width: 28%; }
+#tasklist .col-size { width: 13%; }
+#tasklist .col-speed { width: 10%; }
+#tasklist .col-status { width: 11.5%; }
+
 #tasklist thead th {
   position: sticky; top: 0;
   background: var(--panel);
@@ -74,10 +87,47 @@ body {
   border-bottom: 1px solid var(--border);
   color: var(--muted);
   z-index: 1;
+  white-space: nowrap;
 }
-#tasklist tbody td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+#tasklist th.right { text-align: right; }
+#tasklist tbody td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;           /* keeps long names/values inside their column */
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
 #tasklist tbody tr:hover { background: #f6f9fd; }
 #tasklist tbody tr.selected { background: #e8f0fe; }
+
+.cell-ico { text-align: center; padding-right: 0 !important; }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px; height: 18px;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.cell-name { font-weight: 500; }
+
+.cell-progress { padding-right: 12px !important; }
+.pwrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pwrap .progress { flex: 1 1 auto; min-width: 0; }
+.pwrap .pct {
+  flex: 0 0 38px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cell-size, .cell-speed, .cell-status { text-align: right; font-variant-numeric: tabular-nums; }
+.cell-size { font-size: 12px; }
 
 #empty { color: var(--muted); text-align: center; margin-top: 60px; }
 
