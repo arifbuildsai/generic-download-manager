@@ -10,6 +10,16 @@
   "permissions": ["downloads", "nativeMessaging", "contextMenus", "notifications", "cookies", "storage"],
   "host_permissions": ["<all_urls>", "http://127.0.0.1:46713/*"],
   "action": {
-    "default_title": "GDM"
+    "default_title": "GDM",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
   }
 }

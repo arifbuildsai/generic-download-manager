@@ -41,6 +41,7 @@ function createWindow() {
     minWidth: 780,
     title: "Generic Download Manager",
     backgroundColor: "#f7f7f9",
+    icon: winIcon(),
     webPreferences: {
       preload: path.join(appDir, "..", "renderer", "preload.js"),
       contextIsolation: true,
@@ -48,6 +49,13 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(appDir, "..", "renderer", "index.html"));
+}
+
+/** Window/taskbar icon: bundled icon.png next to the app (dev) or in resources (packaged). */
+function winIcon(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, "icon.png")
+    : path.join(rootDir, "build", "icon.png");
 }
 
 function broadcast(channel: string, payload: unknown) {

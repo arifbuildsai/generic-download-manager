@@ -59,6 +59,10 @@
     ],
     "extraResources": [
       {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      },
+      {
         "from": "extension",
         "to": "extension"
       },
