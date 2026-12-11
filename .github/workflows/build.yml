@@ -35,6 +35,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Compile app
+        run: npm run build
+
       # on a v* tag: build AND publish to the GitHub Release for that tag;
       # otherwise just build artifacts for download from the run page
       - name: Build + publish release
