@@ -131,7 +131,7 @@ if (NATIVE_HOST_MODE) {
       if (d.userAgent) headers["User-Agent"] = d.userAgent;
       if (d.referer) headers.Referer = d.referer;
       if (d.cookies) headers.Cookie = d.cookies;
-      void tm.add(d.url, undefined, headers, true);
+      void tm.add(d.url, undefined, headers, true, d.fileName);
       if (win) {
         win.show();
         win.focus();

@@ -76,7 +76,9 @@ export class TaskManager extends EventEmitter {
     url: string,
     saveDir?: string,
     headers?: Record<string, string>,
-    autoStart = true
+    autoStart = true,
+    /** browser-suggested filename (from the extension) — beats the URL guess */
+    fileNameHint?: string
   ): Promise<TaskState> {
     const id = crypto.randomUUID();
     const dl = new SegmentedDownloader(
@@ -102,7 +104,10 @@ export class TaskManager extends EventEmitter {
     const info = await dl.probe();
     const urlPath = new URL(info.finalUrl).pathname;
     const urlName = decodeURIComponent(path.basename(urlPath)) || "download";
-    const fileName = urlName;
+    // A browser-suggested name knows best (redirects like codeload's
+    // /zip/refs/heads/main lose the .zip a URL guess would never find).
+    const hint = fileNameHint?.trim();
+    const fileName = hint || urlName;
 
     const category = categorize(fileName);
     const dir = saveDir || path.join(this.opts.downloadDir, category);
