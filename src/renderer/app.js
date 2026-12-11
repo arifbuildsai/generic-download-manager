@@ -170,6 +170,54 @@ $("#btn-remove").addEventListener("click", async () => {
   if (state.selected) { await window.gdm.remove(state.selected); refresh(); }
 });
 
+/* ---- speed limiter (global, live; 0 = unlimited) ---- */
+const limitInput = $("#limit-input");
+async function initLimit() {
+  const s = await window.gdm.getSettings();
+  limitInput.value = s ? Math.round(s.speedLimitBytes / 1024) : 0;
+}
+let limitTimer = null;
+limitInput.addEventListener("change", () => {
+  const kbps = Math.max(0, Math.floor(Number(limitInput.value) || 0));
+  limitInput.value = kbps; // normalise (empty, negative, junk -> 0)
+  clearTimeout(limitTimer);
+  limitTimer = setTimeout(async () => {
+    await window.gdm.setSettings({ speedLimitBytes: kbps * 1024 });
+  }, 250);
+});
+
+/* ---- scheduler dialog ---- */
+const schDlg = $("#scheduler-dialog");
+async function openScheduler() {
+  const s = await window.gdm.getSettings();
+  if (!s) return;
+  $("#sch-enabled").checked = s.schedule.enabled;
+  $("#sch-start").value = pad2(s.schedule.startHour) + ":" + pad2(s.schedule.startMinute);
+  $("#sch-end").value = pad2(s.schedule.endHour) + ":" + pad2(s.schedule.endMinute);
+  $("#sch-shutdown").checked = s.schedule.shutdownWhenDone;
+  schDlg.showModal();
+}
+const pad2 = (n) => String(n).padStart(2, "0");
+$("#btn-scheduler").addEventListener("click", openScheduler);
+window.gdm.onScheduler(openScheduler);
+$("#sch-cancel").addEventListener("click", () => schDlg.close());
+$("#scheduler-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const [sh, sm] = $("#sch-start").value.split(":").map(Number);
+  const [eh, em] = $("#sch-end").value.split(":").map(Number);
+  const schedule = {
+    enabled: $("#sch-enabled").checked,
+    startHour: sh || 0, startMinute: sm || 0,
+    endHour: eh || 0, endMinute: em || 0,
+    shutdownWhenDone: $("#sch-shutdown").checked,
+  };
+  await window.gdm.setSettings({ schedule });
+  schDlg.close();
+});
+window.gdm.onNotice((n) => alert(n?.text || String(n)));
+
+initLimit();
+
 /* sidebar filter */
 document.querySelectorAll(".cat").forEach((el) =>
   el.addEventListener("click", () => {

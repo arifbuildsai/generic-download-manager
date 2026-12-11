@@ -39,7 +39,12 @@ engine, the UI and the browser bridge are all written here.
 - **Queue manager** — configurable concurrency, queued items start automatically.
 - **Categories** — programs, documents, audio, video, archives and images land in
   their own subfolders automatically.
-- **Speed limiter** — optional per-task cap; unlimited by default.
+- **Speed limiter** — a global cap in KB/s right in the toolbar (`0` = unlimited).
+  It applies live — running downloads adapt on the next chunk, no restart — and
+  is remembered between launches.
+- **Scheduler** — set a daily start/end window (Ctrl+T): paused downloads resume
+  automatically at the start time, active downloads pause at the end time, and
+  optionally the PC shuts down when the queue finishes.
 - **Single-stream fallback** — servers without `Range` support are downloaded in
   one stream instead of being retried forever.
 

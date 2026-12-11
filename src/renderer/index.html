@@ -14,6 +14,11 @@
       <button id="btn-pause" title="Pause selected">&#10074;&#10074; Pause</button>
       <button id="btn-remove" title="Remove from list">&#10005; Remove</button>
       <div class="spacer"></div>
+      <label id="limit-box" title="Global speed limit. 0 = unlimited">
+        <span>&#128640;</span>
+        <input id="limit-input" type="number" min="0" step="1" /> <b>KB/s</b>
+      </label>
+      <button id="btn-scheduler" title="Download scheduler (Ctrl+T)">&#9200; Scheduler</button>
       <span id="global-speed">0 KB/s</span>
     </header>
 
@@ -62,6 +67,31 @@
         <div class="dialog-actions">
           <button type="submit" id="add-start">Download</button>
           <button type="button" id="add-cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="scheduler-dialog">
+      <form method="dialog" id="scheduler-form">
+        <h3>Download Scheduler</h3>
+        <label class="row">
+          <input id="sch-enabled" type="checkbox" />
+          <span>Start downloads automatically between these times</span>
+        </label>
+        <div class="row time-row">
+          <span>Start</span>
+          <input id="sch-start" type="time" />
+          <span>End</span>
+          <input id="sch-end" type="time" />
+        </div>
+        <label class="row">
+          <input id="sch-shutdown" type="checkbox" />
+          <span>Shut down PC when the queue finishes</span>
+        </label>
+        <p class="hint">At the start time paused downloads resume; at the end time active downloads pause.</p>
+        <div class="dialog-actions">
+          <button type="submit" id="sch-save">Save</button>
+          <button type="button" id="sch-cancel">Cancel</button>
         </div>
       </form>
     </dialog>

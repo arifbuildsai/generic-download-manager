@@ -181,3 +181,28 @@ dialog input {
 #add-start { background: var(--accent); color: #fff; }
 #add-start:hover { background: var(--accent-dark); }
 #add-cancel { background: #eee; }
+#sch-save { background: var(--accent); color: #fff; }
+#sch-save:hover { background: var(--accent-dark); }
+#sch-cancel { background: #eee; }
+
+/* scheduler dialog layout */
+#scheduler-dialog .row { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+#scheduler-dialog .row input[type="checkbox"] { width: auto; }
+#scheduler-dialog .time-row input[type="time"] { width: auto; }
+#scheduler-dialog .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+
+/* toolbar speed limiter */
+#limit-box {
+  display: flex; align-items: center; gap: 6px;
+  color: var(--muted); font-size: 12px;
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 8px;
+}
+#limit-box input {
+  width: 70px; border: none; outline: none; font: inherit;
+  font-variant-numeric: tabular-nums; text-align: right;
+  background: transparent; color: var(--text, #222);
+}
+#limit-box input::-webkit-outer-spin-button,
+#limit-box input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+#btn-scheduler { margin-right: 10px; }

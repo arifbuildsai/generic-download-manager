@@ -361,7 +361,9 @@ export class SegmentedDownloader extends EventEmitter {
       // Pause the socket only when a speed limit is active (needed for exact
       // pacing). Without a limit the unthrottled path must stay lock-free:
       // pausing every chunk costs a round trip each and halves throughput.
-      const flowControl = (this.opts.maxBytesPerSecond || 0) > 0;
+      // Read LIVE each chunk: the user can change the limit mid-download and
+      // the very next chunk adapts — no restart, no closed-file race.
+      const flowControl = () => (this.opts.maxBytesPerSecond || 0) > 0;
 
       const ok = await new Promise<boolean>((resolve) => {
         let settled = false;
@@ -404,11 +406,14 @@ export class SegmentedDownloader extends EventEmitter {
                 // this, throttle() queues writes while the socket keeps reading
                 // and the segment position drifts out of order.
                 writing = true;
-                if (flowControl) { res.pause(); clearTimeout(stallTimer); }
+                if (flowControl()) { res.pause(); clearTimeout(stallTimer); }
                 if (worker.aborted || this.seg.aborted) { res.destroy(); settle(false); return; }
                 if (process.env.PHOTON_DEBUG) console.error("[dbg] chunk", chunk.length, "seg", segment.start, "+", segment.downloaded);
                 this.throttle(chunk.length).then(() => {
                   if (settled) return;
+                  // pause() may have aborted us while this chunk waited on the
+                  // limiter: drop it, never write to a closed/stale file
+                  if (worker.aborted || this.seg.aborted) { res.destroy(); settle(false); return; }
                   // Stop at the CURRENT segment end: other workers may have
                   // split this segment while our request was in flight. Write
                   // only up to the boundary, discard the overflow.
@@ -442,7 +447,7 @@ export class SegmentedDownloader extends EventEmitter {
                     settle(true);
                     return;
                   }
-                  if (flowControl) res.resume();
+                  if (flowControl()) res.resume();
                 }, () => { res.destroy(); settle(false); });
               });
               res.on("end", () => {
@@ -504,6 +509,18 @@ export class SegmentedDownloader extends EventEmitter {
     }
   }
   private lastSnapshotBytes: number | null = null;
+
+  /** Live speed-limit change: takes effect on the next chunk, no restart. */
+  setSpeedLimit(bps: number): void {
+    const v = Math.max(0, Math.floor(bps || 0));
+    if ((this.opts.maxBytesPerSecond || 0) > 0 === v > 0) {
+      this.opts.maxBytesPerSecond = v;
+    } else {
+      // crossing the limited/unlimited boundary: reset the virtual-time line
+      this.opts.maxBytesPerSecond = v;
+      this.seg.limiter.nextAt = 0;
+    }
+  }
 
   private async throttle(n: number): Promise<void> {
     const max = this.opts.maxBytesPerSecond || 0;

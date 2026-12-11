@@ -21,6 +21,8 @@ export class TaskManager extends EventEmitter {
   private opts: TaskManagerOptions;
   private concurrency = 3; // concurrent active downloads (queue processor)
   private running = 0;
+  /** global speed limit (bytes/sec), 0 = unlimited — applied to every task */
+  private limitBps = 0;
 
   constructor(opts: TaskManagerOptions) {
     super();
@@ -28,6 +30,20 @@ export class TaskManager extends EventEmitter {
     fs.mkdirSync(opts.downloadDir, { recursive: true });
     fs.mkdirSync(opts.tempDir, { recursive: true });
     void this.restoreFromDisk();
+  }
+
+  /**
+   * Change the global speed limit live. The engine reads the limit per chunk,
+   * so running downloads adapt on the next chunk — no restart needed.
+   */
+  setSpeedLimit(bps: number): number {
+    this.limitBps = Math.max(0, Math.floor(bps || 0));
+    for (const t of this.tasks.values()) t.dl?.setSpeedLimit(this.limitBps);
+    return this.limitBps;
+  }
+
+  get speedLimit() {
+    return this.limitBps;
   }
 
   private stateFile(id: string) {
@@ -114,6 +130,7 @@ export class TaskManager extends EventEmitter {
       connections: this.opts.maxConnections,
       headers,
       probed: info,
+      maxBytesPerSecond: this.limitBps,
     });
     dl2.on("update", (st: TaskState) => {
       this.persist(st);
@@ -183,6 +200,7 @@ export class TaskManager extends EventEmitter {
       filePath: t.state.filePath,
       tempPath: t.state.tempPath,
       connections: this.opts.maxConnections,
+      maxBytesPerSecond: this.limitBps,
     });
     dl.on("update", (st: TaskState) => {
       this.persist(st);
@@ -211,6 +229,33 @@ export class TaskManager extends EventEmitter {
 
   list(): TaskState[] {
     return [...this.tasks.values()].map((t) => t.state);
+  }
+
+  /** Scheduler "stop window": pause everything that is actively downloading. */
+  async pauseAll() {
+    for (const [id, t] of this.tasks) {
+      if (t.state.status === "downloading" || t.state.status === "connecting") {
+        await this.pause(id); // pause() also decrements `running`
+      }
+    }
+  }
+
+  /** Scheduler "start window": queue up everything waiting, queue pump does the rest. */
+  async resumeAll() {
+    for (const [id, t] of this.tasks) {
+      if (t.state.status === "paused" && t.dl) {
+        await this.resume(id); // resume() calls pump()
+      }
+    }
+  }
+
+  /** True while any task is queued/connecting/downloading (shutdown-when-done gate). */
+  hasActive(): boolean {
+    for (const t of this.tasks.values()) {
+      const s = t.state.status;
+      if (s === "queued" || s === "connecting" || s === "downloading") return true;
+    }
+    return false;
   }
 
   private persist(st: TaskState) {

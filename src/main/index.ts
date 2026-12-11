@@ -18,12 +18,16 @@ import {
 } from "./nativeMessaging";
 import { runNativeHost } from "./nativeHost";
 import { CATEGORIES } from "./categories";
+import { Scheduler } from "./scheduler";
+import { SettingsStore } from "./settings";
 import fs from "fs";
 
 const NATIVE_HOST_MODE = process.argv.includes("--native-host");
 
 let win: BrowserWindow | null = null;
 let tm: TaskManager;
+let settings: SettingsStore;
+let scheduler: Scheduler;
 
 const appDir = __dirname; // dist/main (dev) or app.asar/dist/main (packaged)
 // In a packaged app the extension + native host live in resources/ (extraResources)
@@ -33,7 +37,6 @@ const extensionId = extensionIdFromManifest(extensionManifest);
 const userData = app.getPath("userData");
 const downloadDir = path.join(app.getPath("downloads"), "GDM");
 const tempDir = path.join(userData, "tasks");
-
 function createWindow() {
   win = new BrowserWindow({
     width: 1080,
@@ -48,6 +51,12 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  win.webContents.on("did-fail-load", (_e, code, desc, url) => {
+    fs.appendFileSync("D:\\OpenCode\\IDM\\test\\renderer-probe.txt", `FAIL-LOAD ${code} ${desc} ${url}\n`);
+  });
+  win.webContents.on("console-message", (_e, level, message, line, sourceId) => {
+    fs.appendFileSync("D:\\OpenCode\\IDM\\test\\renderer-probe.txt", `CONSOLE ${level} ${message} (${sourceId}:${line})\n`);
+  });
   win.loadFile(path.join(appDir, "..", "renderer", "index.html"));
 }
 
@@ -60,6 +69,16 @@ function winIcon(): string {
 
 function broadcast(channel: string, payload: unknown) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+/** Scheduler option: when the window closed and the queue drained, shut the PC down. */
+function maybeShutdownWhenDone() {
+  const s = settings?.value.schedule;
+  if (!s?.enabled || !s.shutdownWhenDone) return;
+  if (!tm.hasActive()) {
+    broadcast("ui:notice", { text: "Schedule finished — shutting down in 60s (cancel with: shutdown /a)" });
+    Scheduler.shutdownPC();
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -98,7 +117,18 @@ if (NATIVE_HOST_MODE) {
     tm.on("update", (st: unknown) => broadcast("task:update", st));
     tm.on("completed", (st: any) => {
       if (win) win.webContents.send("task:completed", { id: st.id, fileName: st.fileName, filePath: st.filePath });
+      maybeShutdownWhenDone();
     });
+
+    // settings: speed limit + scheduler, persisted in userData/settings.json
+    settings = new SettingsStore(path.join(userData, "settings.json"));
+    tm.setSpeedLimit(settings.value.speedLimitBytes);
+    scheduler = new Scheduler(
+      () => settings.value.schedule,
+      () => void tm.resumeAll(), // start of window: wake every paused task
+      () => void tm.pauseAll() // end of window: stop everything
+    );
+    if (settings.value.schedule.enabled) scheduler.run();
 
     startBridge((d: IncomingDownload) => {
       const headers: Record<string, string> = {};
@@ -133,6 +163,16 @@ if (NATIVE_HOST_MODE) {
             },
             { type: "separator" },
             { label: "Exit", role: "quit" },
+          ],
+        },
+        {
+          label: "Downloads",
+          submenu: [
+            {
+              label: "Scheduler...",
+              accelerator: "CmdOrCtrl+T",
+              click: () => win?.webContents.send("ui:scheduler"),
+            },
           ],
         },
         {
@@ -187,6 +227,18 @@ ipcMain.handle("app:info", () => ({
   extensionId,
   nativeHostMode: NATIVE_HOST_MODE,
 }));
+
+ipcMain.handle("settings:get", () => settings?.value);
+
+ipcMain.handle("settings:set", (_e, patch: Record<string, unknown>) => {
+  if (!settings || !tm) return null;
+  const next = settings.update(patch);
+  if ("speedLimitBytes" in patch) void tm.setSpeedLimit(next.speedLimitBytes);
+  // run the scheduler only while a window is enabled; stop its timer otherwise
+  if (next.schedule.enabled) scheduler.run();
+  else scheduler.stop();
+  return next;
+});
 
 ipcMain.handle("dialog:pickFolder", async () => {
   const r = await dialog.showOpenDialog({ properties: ["openDirectory"] });
