@@ -1,0 +1,133 @@
+{
+  "name": "generic-download-manager",
+  "productName": "Generic Download Manager",
+  "version": "0.1.0",
+  "description": "A fast segmented, resumable download manager for Windows, macOS and Linux with browser integration.",
+  "author": {
+    "name": "arifbuildsai",
+    "email": "sacredmashah@gmail.com"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/arifbuildsai/generic-download-manager",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arifbuildsai/generic-download-manager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/arifbuildsai/generic-download-manager/issues"
+  },
+  "keywords": [
+    "download-manager",
+    "segmented-download",
+    "resume",
+    "electron",
+    "browser-extension",
+    "cross-platform"
+  ],
+  "main": "dist/main/index.js",
+  "scripts": {
+    "build:renderer": "node -e \"const fs=require('fs');fs.mkdirSync('dist/renderer',{recursive:true});for(const f of ['index.html','styles.css','app.js'])fs.copyFileSync('src/renderer/'+f,'dist/renderer/'+f)\"",
+    "build:host": "node scripts/build-native-host.js",
+    "build": "tsc -p tsconfig.json && npm run build:renderer && npm run build:host",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:linux": "npm run build && electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  },
+  "build": {
+    "appId": "com.gdm.downloadmanager",
+    "productName": "Generic Download Manager",
+    "executableName": "gdm",
+    "copyright": "Copyright © 2026 arifbuildsai",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "extension",
+        "to": "extension"
+      },
+      {
+        "from": "native-host",
+        "to": "native-host",
+        "filter": [
+          "**/*",
+          "!*.cs",
+          "!com.*.json",
+          "!launcher.cfg"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64", "arm64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Generic Download Manager"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["x64", "arm64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64", "arm64"]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.png",
+      "hardenedRuntime": false
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": ["x64", "arm64"]
+        },
+        {
+          "target": "deb",
+          "arch": ["x64"]
+        }
+      ],
+      "category": "Network",
+      "icon": "build/icon.png",
+      "executableName": "gdm"
+    },
+    "portable": {
+      "artifactName": "GDM-${version}-portable.exe"
+    }
+  },
+  "allowScripts": {
+    "electron@33.4.11": true
+  }
+}

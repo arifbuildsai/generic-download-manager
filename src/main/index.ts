@@ -1,0 +1,192 @@
+/**
+ * Generic Download Manager (GDM) — main process.
+ *
+ * One binary serves two roles:
+ *  - normal GUI download manager
+ *  - browser native messaging host when started with `--native-host`
+ */
+import { app, BrowserWindow, ipcMain, dialog, shell, Menu } from "electron";
+import path from "path";
+import { TaskManager } from "./engine/TaskManager";
+import {
+  startBridge,
+  registerNativeHost,
+  extensionIdFromManifest,
+  IncomingDownload,
+  BRIDGE_PORT,
+  NATIVE_HOST_ID,
+} from "./nativeMessaging";
+import { runNativeHost } from "./nativeHost";
+import { CATEGORIES } from "./categories";
+import fs from "fs";
+
+const NATIVE_HOST_MODE = process.argv.includes("--native-host");
+
+let win: BrowserWindow | null = null;
+let tm: TaskManager;
+
+const appDir = __dirname; // dist/main (dev) or app.asar/dist/main (packaged)
+// In a packaged app the extension + native host live in resources/ (extraResources)
+const rootDir = app.isPackaged ? process.resourcesPath : path.join(__dirname, "..", "..");
+const extensionManifest = path.join(rootDir, "extension", "manifest.json");
+const extensionId = extensionIdFromManifest(extensionManifest);
+const userData = app.getPath("userData");
+const downloadDir = path.join(app.getPath("downloads"), "GDM");
+const tempDir = path.join(userData, "tasks");
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1080,
+    height: 680,
+    minWidth: 720,
+    title: "Generic Download Manager",
+    backgroundColor: "#f7f7f9",
+    webPreferences: {
+      preload: path.join(appDir, "..", "renderer", "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.loadFile(path.join(appDir, "..", "renderer", "index.html"));
+}
+
+function broadcast(channel: string, payload: unknown) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+/* ------------------------------------------------------------------ */
+/* native messaging mode: speak the browser protocol and relay to the  */
+/* app bridge (starting the GUI if it is not running yet)              */
+/* ------------------------------------------------------------------ */
+if (NATIVE_HOST_MODE) {
+  app.disableHardwareAcceleration(); // fast, quiet startup
+  app.whenReady().then(() => {
+    registerNativeHost({
+      exePath: process.execPath,
+      args: app.isPackaged ? ["--native-host"] : [app.getAppPath(), "--native-host"],
+      hostDir: path.join(rootDir, "native-host"),
+      extensionId,
+    });
+    runNativeHost();
+  });
+} else {
+  // Windows: proper taskbar grouping + notifications
+  app.setAppUserModelId("com.gdm.app");
+
+  // one download manager per user; a second launch focuses the existing window
+  if (!app.requestSingleInstanceLock()) {
+    app.quit();
+  }
+  app.on("second-instance", () => {
+    if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    tm = new TaskManager({ downloadDir, tempDir, maxConnections: 8 });
+    tm.on("update", (st: unknown) => broadcast("task:update", st));
+    tm.on("completed", (st: any) => {
+      if (win) win.webContents.send("task:completed", { id: st.id, fileName: st.fileName, filePath: st.filePath });
+    });
+
+    startBridge((d: IncomingDownload) => {
+      const headers: Record<string, string> = {};
+      if (d.userAgent) headers["User-Agent"] = d.userAgent;
+      if (d.referer) headers.Referer = d.referer;
+      if (d.cookies) headers.Cookie = d.cookies;
+      void tm.add(d.url, undefined, headers, true);
+      if (win) {
+        win.show();
+        win.focus();
+      }
+    }, extensionId);
+
+    registerNativeHost({
+      exePath: process.execPath,
+      args: app.isPackaged ? ["--native-host"] : [app.getAppPath(), "--native-host"],
+      hostDir: path.join(rootDir, "native-host"),
+      extensionId,
+    });
+
+    createWindow();
+
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          label: "File",
+          submenu: [
+            {
+              label: "Add URL...",
+              accelerator: "CmdOrCtrl+N",
+              click: () => win?.webContents.send("ui:addurl"),
+            },
+            { type: "separator" },
+            { label: "Exit", role: "quit" },
+          ],
+        },
+        {
+          label: "Help",
+          submenu: [
+            { label: `Browser bridge: 127.0.0.1:${BRIDGE_PORT}`, enabled: false },
+            { label: `Native host: ${NATIVE_HOST_ID}`, enabled: false },
+          ],
+        },
+      ])
+    );
+  });
+
+  app.on("window-all-closed", () => {
+    // keep running in background like a download manager should
+  });
+
+  // macOS: clicking the dock icon reopens the window
+  app.on("activate", () => {
+    if (!win || win.isDestroyed()) {
+      if (app.isReady()) createWindow();
+    } else {
+      win.show();
+    }
+  });
+}
+
+/* ---------- IPC ---------- */
+
+ipcMain.handle("tasks:list", () => tm.list());
+
+ipcMain.handle("tasks:add", async (_e, url: string, saveDir?: string) => {
+  return tm.add(url, saveDir);
+});
+
+ipcMain.handle("tasks:pause", (_e, id: string) => tm.pause(id));
+ipcMain.handle("tasks:resume", (_e, id: string) => tm.resume(id));
+ipcMain.handle("tasks:remove", (_e, id: string) => tm.remove(id));
+
+ipcMain.handle("tasks:openFile", (_e, filePath: string) => {
+  shell.openPath(filePath);
+});
+
+ipcMain.handle("tasks:openFolder", (_e, filePath: string) => {
+  shell.showItemInFolder(filePath);
+});
+
+ipcMain.handle("app:info", () => ({
+  downloadDir,
+  categories: CATEGORIES,
+  bridgePort: BRIDGE_PORT,
+  extensionId,
+  nativeHostMode: NATIVE_HOST_MODE,
+}));
+
+ipcMain.handle("dialog:pickFolder", async () => {
+  const r = await dialog.showOpenDialog({ properties: ["openDirectory"] });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+ipcMain.handle("app:writeExtension", () => {
+  // path of the unpacked extension for "Load unpacked"
+  const dir = path.join(rootDir, "extension");
+  return fs.existsSync(dir) ? dir : null;
+});

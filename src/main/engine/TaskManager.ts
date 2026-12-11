@@ -1,0 +1,231 @@
+/**
+ * PhotonDM TaskManager — owns all download tasks, persists them, routes files
+ * into categories, and exposes an IPC surface to the renderer.
+ */
+import { EventEmitter } from "events";
+import path from "path";
+import fsp from "fs/promises";
+import fs from "fs";
+import crypto from "crypto";
+import { SegmentedDownloader, TaskState, TaskOptions } from "./Downloader";
+import { categorize } from "../categories";
+
+export interface TaskManagerOptions {
+  downloadDir: string; // e.g. C:\\Users\\X\\Downloads\\PhotonDM
+  tempDir: string;
+  maxConnections: number; // global default (1..32)
+}
+
+export class TaskManager extends EventEmitter {
+  private tasks = new Map<string, { state: TaskState; dl?: SegmentedDownloader }>();
+  private opts: TaskManagerOptions;
+  private concurrency = 3; // concurrent active downloads (queue processor)
+  private running = 0;
+
+  constructor(opts: TaskManagerOptions) {
+    super();
+    this.opts = opts;
+    fs.mkdirSync(opts.downloadDir, { recursive: true });
+    fs.mkdirSync(opts.tempDir, { recursive: true });
+    void this.restoreFromDisk();
+  }
+
+  private stateFile(id: string) {
+    return path.join(this.opts.tempDir, id + ".task.json");
+  }
+
+  private async restoreFromDisk() {
+    let files: string[] = [];
+    try {
+      files = await fsp.readdir(this.opts.tempDir);
+    } catch {
+      return;
+    }
+    for (const f of files.filter((x) => x.endsWith(".task.json"))) {
+      try {
+        const raw = await fsp.readFile(path.join(this.opts.tempDir, f), "utf8");
+        const st: TaskState = JSON.parse(raw);
+        if (st.status === "downloading" || st.status === "connecting") st.status = "paused";
+        this.tasks.set(st.id, { state: st });
+        this.emit("update", st);
+      } catch {
+        /* corrupt checkpoint: skip */
+      }
+    }
+  }
+
+  async add(
+    url: string,
+    saveDir?: string,
+    headers?: Record<string, string>,
+    autoStart = true
+  ): Promise<TaskState> {
+    const id = crypto.randomUUID();
+    const dl = new SegmentedDownloader(
+      {
+        id,
+        url,
+        filePath: "",
+        tempPath: "",
+        fileName: "",
+        status: "queued",
+        fileSize: 0,
+        resumable: false,
+        segments: [],
+        totalDownloaded: 0,
+        speedBps: 0,
+        createdAt: Date.now(),
+      },
+      { url, filePath: "", tempPath: "", connections: this.opts.maxConnections, headers }
+    );
+
+    // Probe first to learn the filename, then decide destination (like IDM's
+    // "Download File Info" dialog — download starts while the user chooses).
+    const info = await dl.probe();
+    const urlPath = new URL(info.finalUrl).pathname;
+    const urlName = decodeURIComponent(path.basename(urlPath)) || "download";
+    const fileName = urlName;
+
+    const category = categorize(fileName);
+    const dir = saveDir || path.join(this.opts.downloadDir, category);
+    const filePath = await this.uniquePath(path.join(dir, fileName));
+    const tempPath = path.join(this.opts.tempDir, id + ".part");
+
+    const state: TaskState = {
+      id,
+      url: info.finalUrl,
+      filePath,
+      tempPath,
+      fileName,
+      status: "queued",
+      fileSize: info.size,
+      resumable: info.resumable,
+      segments: [],
+      totalDownloaded: 0,
+      speedBps: 0,
+      createdAt: Date.now(),
+      category,
+    };
+
+    const dl2 = new SegmentedDownloader(state, {
+      url: info.finalUrl,
+      filePath,
+      tempPath,
+      connections: this.opts.maxConnections,
+      headers,
+      probed: info,
+    });
+    dl2.on("update", (st: TaskState) => {
+      this.persist(st);
+      this.emit("update", st);
+    });
+    dl2.on("completed", (st: TaskState) => {
+      this.running--;
+      this.persist(st);
+      this.emit("completed", st);
+      this.emit("update", st);
+      this.pump();
+    });
+
+    this.tasks.set(id, { state, dl: dl2 });
+    this.persist(state);
+    this.emit("update", state);
+
+    if (autoStart) this.pump();
+    return state;
+  }
+
+  private async uniquePath(p: string): Promise<string> {
+    let candidate = p;
+    let i = 1;
+    while (fs.existsSync(candidate)) {
+      const dir = path.dirname(p);
+      const ext = path.extname(p);
+      const base = path.basename(p, ext);
+      candidate = path.join(dir, `${base} (${i})${ext}`);
+      i++;
+    }
+    return candidate;
+  }
+
+  private pump() {
+    while (this.running < this.concurrency) {
+      const next = [...this.tasks.values()].find(
+        (t) => t.state.status === "queued" && t.dl
+      );
+      if (!next) return;
+      this.running++;
+      next.state.status = "connecting";
+      next.dl!.start().catch((e) => {
+        next.state.status = "error";
+        next.state.error = String(e?.message || e);
+        this.running--;
+        this.emit("update", next.state);
+        this.pump();
+      });
+    }
+  }
+
+  async pause(id: string) {
+    const t = this.tasks.get(id);
+    if (!t?.dl) return;
+    if (t.state.status === "downloading" || t.state.status === "connecting") this.running--;
+    await t.dl.pause();
+    this.pump();
+  }
+
+  async resume(id: string) {
+    const t = this.tasks.get(id);
+    if (!t) return;
+    t.state.status = "queued";
+    const dl = SegmentedDownloader.resumeFrom(t.state, {
+      url: t.state.url,
+      filePath: t.state.filePath,
+      tempPath: t.state.tempPath,
+      connections: this.opts.maxConnections,
+    });
+    dl.on("update", (st: TaskState) => {
+      this.persist(st);
+      this.emit("update", st);
+    });
+    dl.on("completed", (st: TaskState) => {
+      this.running--;
+      this.persist(st);
+      this.emit("completed", st);
+      this.emit("update", st);
+      this.pump();
+    });
+    t.dl = dl;
+    this.emit("update", t.state);
+    this.pump();
+  }
+
+  async remove(id: string) {
+    const t = this.tasks.get(id);
+    if (!t) return;
+    if (t.dl) await t.dl.pause();
+    this.tasks.delete(id);
+    try { await fsp.unlink(this.stateFile(id)); } catch {}
+    this.emit("removed", id);
+  }
+
+  list(): TaskState[] {
+    return [...this.tasks.values()].map((t) => t.state);
+  }
+
+  private persist(st: TaskState) {
+    try {
+      if (st.status !== "completed") {
+        fs.writeFileSync(this.stateFile(st.id), JSON.stringify(st, null, 2));
+      } else {
+        try { fs.unlinkSync(this.stateFile(st.id)); } catch {}
+      }
+    } catch {
+      /* transient */
+    }
+  }
+
+  get downloadDir() {
+    return this.opts.downloadDir;
+  }
+}

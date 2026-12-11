@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>GDM</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="toolbar">
+      <button id="btn-add" title="Add URL (Ctrl+N)">&#65291; Add URL</button>
+      <button id="btn-resume" title="Resume selected">&#9654; Resume</button>
+      <button id="btn-pause" title="Pause selected">&#10074;&#10074; Pause</button>
+      <button id="btn-remove" title="Remove from list">&#10005; Remove</button>
+      <div class="spacer"></div>
+      <span id="global-speed">0 KB/s</span>
+    </header>
+
+    <div id="main">
+      <nav id="sidebar">
+        <div class="cat active" data-cat="All">All</div>
+        <div class="cat" data-cat="Compressed">Compressed</div>
+        <div class="cat" data-cat="Documents">Documents</div>
+        <div class="cat" data-cat="Programs">Programs</div>
+        <div class="cat" data-cat="Music">Music</div>
+        <div class="cat" data-cat="Video">Video</div>
+        <div class="cat" data-cat="Images">Images</div>
+        <div class="cat" data-cat="Other">Other</div>
+      </nav>
+
+      <main id="list-wrap">
+        <table id="tasklist">
+          <thead>
+            <tr>
+              <th style="width: 34px"></th>
+              <th>Name</th>
+              <th style="width: 240px">Progress</th>
+              <th style="width: 90px">Size</th>
+              <th style="width: 90px">Speed</th>
+              <th style="width: 80px">Status</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty">No downloads yet &mdash; press <b>Add URL</b> or install the GDM browser extension.</div>
+      </main>
+    </div>
+
+    <dialog id="add-dialog">
+      <form method="dialog" id="add-form">
+        <h3>Add URL</h3>
+        <input id="add-url" type="text" placeholder="https://example.com/file.zip" autofocus />
+        <div class="dialog-actions">
+          <button type="submit" id="add-start">Download</button>
+          <button type="button" id="add-cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

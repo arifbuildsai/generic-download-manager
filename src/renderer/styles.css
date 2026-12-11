@@ -1,0 +1,133 @@
+:root {
+  --bg: #f4f6f8;
+  --panel: #ffffff;
+  --accent: #1a73e8;
+  --accent-dark: #1558b8;
+  --text: #22272e;
+  --muted: #6b7280;
+  --border: #e2e6ea;
+  --seg-done: #4285f4;      /* blue  = downloaded segments  */
+  --seg-marker: #ff6fa5;    /* pink  = segment starts      */
+  --seg-todo: #eef1f4;      /* white = pending             */
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+body {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  height: 100vh;
+  overflow: hidden;
+}
+
+#app { display: flex; flex-direction: column; height: 100vh; }
+
+/* toolbar */
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+#toolbar button {
+  border: 1px solid var(--border);
+  background: #fff;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+}
+#toolbar button:hover { border-color: var(--accent); color: var(--accent); }
+.spacer { flex: 1; }
+#global-speed { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* layout */
+#main { display: flex; flex: 1; min-height: 0; }
+
+#sidebar {
+  width: 150px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 8px 6px;
+}
+.cat {
+  padding: 7px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  margin-bottom: 2px;
+}
+.cat:hover { background: #f0f4fa; }
+.cat.active { background: var(--accent); color: #fff; }
+
+#list-wrap { flex: 1; overflow: auto; }
+#tasklist { width: 100%; border-collapse: collapse; }
+#tasklist thead th {
+  position: sticky; top: 0;
+  background: var(--panel);
+  text-align: left;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  z-index: 1;
+}
+#tasklist tbody td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+#tasklist tbody tr:hover { background: #f6f9fd; }
+#tasklist tbody tr.selected { background: #e8f0fe; }
+
+#empty { color: var(--muted); text-align: center; margin-top: 60px; }
+
+/* IDM-style segmented progress bar:
+   pink markers = segment starts, blue = downloaded, light = pending */
+.progress {
+  position: relative;
+  height: 14px;
+  background: var(--seg-todo);
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.progress .fill {
+  position: absolute; top: 0; bottom: 0;
+  background: var(--seg-done);
+}
+.progress .marker {
+  position: absolute; top: 0; bottom: 0; width: 2px;
+  background: var(--seg-marker);
+}
+
+.status { font-weight: 600; }
+.status.completed { color: #188038; }
+.status.downloading { color: var(--accent); }
+.status.error { color: #d93025; }
+.status.paused { color: #e8710a; }
+.status.queued { color: var(--muted); }
+
+/* dialog */
+dialog {
+  border: none;
+  border-radius: 10px;
+  padding: 20px;
+  min-width: 480px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.25);
+}
+dialog::backdrop { background: rgba(0,0,0,.35); }
+dialog h3 { margin-bottom: 12px; }
+dialog input {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.dialog-actions button {
+  padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font: inherit;
+}
+#add-start { background: var(--accent); color: #fff; }
+#add-start:hover { background: var(--accent-dark); }
+#add-cancel { background: #eee; }

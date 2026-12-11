@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "GDM Integration",
+  "version": "0.1.0",
+  "description": "Catch downloads and send them to Generic Download Manager (GDM).",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6YhLflZsrIzApqUs/MLBvn3J2GIjYy+kaF0Cx/3OuRwHW5Uu6MT7cb9Nx2OpWCD1LzhgHVzrmGEZ7UGNfUhpDLY7CZYXA6E3ELMNmf1jw+7sdBv6WdHLKvw3toKPjhi7Dm/6UB0pJfFLXtnxtWr89AMZlfuuGZFeGQInt15wmOR/cGSa6PPGPp040eImzfnil+TMLu11qrAwYTv/tDK2b+2iWFxEZ2PDdj8Lbyv80X3X1onoKFCEObt522tDxOemL9BzpUQVUX4eMJ6n42/SUZeGf773ujGDNRcRWySkLbZBHig5d5KAfInVYhhHtKyoW6qvz6Xam1kBitZejWu7fQIDAQAB",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": ["downloads", "nativeMessaging", "contextMenus", "notifications", "cookies", "storage"],
+  "host_permissions": ["<all_urls>", "http://127.0.0.1:46713/*"],
+  "action": {
+    "default_title": "PhotonDM"
+  }
+}
