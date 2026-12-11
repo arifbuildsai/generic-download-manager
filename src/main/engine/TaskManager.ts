@@ -23,6 +23,8 @@ export class TaskManager extends EventEmitter {
   private running = 0;
   /** global speed limit (bytes/sec), 0 = unlimited — applied to every task */
   private limitBps = 0;
+  /** one virtual-time clock shared by ALL tasks: keeps the global limit global */
+  private limiter = { nextAt: Date.now() };
 
   constructor(opts: TaskManagerOptions) {
     super();
@@ -32,13 +34,13 @@ export class TaskManager extends EventEmitter {
     void this.restoreFromDisk();
   }
 
-  /**
-   * Change the global speed limit live. The engine reads the limit per chunk,
-   * so running downloads adapt on the next chunk — no restart needed.
-   */
+  /** Change the global speed limit live. The engine reads the limit per chunk,
+   *  so running downloads adapt on the next chunk — no restart needed. */
   setSpeedLimit(bps: number): number {
     this.limitBps = Math.max(0, Math.floor(bps || 0));
     for (const t of this.tasks.values()) t.dl?.setSpeedLimit(this.limitBps);
+    // reset the shared clock so a newly enabled limit starts pacing immediately
+    this.limiter.nextAt = Date.now();
     return this.limitBps;
   }
 
@@ -131,6 +133,7 @@ export class TaskManager extends EventEmitter {
       headers,
       probed: info,
       maxBytesPerSecond: this.limitBps,
+      limiter: this.limiter, // one clock for ALL tasks → the limit is truly global
     });
     dl2.on("update", (st: TaskState) => {
       this.persist(st);
@@ -201,6 +204,7 @@ export class TaskManager extends EventEmitter {
       tempPath: t.state.tempPath,
       connections: this.opts.maxConnections,
       maxBytesPerSecond: this.limitBps,
+      limiter: this.limiter, // stay on the shared global clock
     });
     dl.on("update", (st: TaskState) => {
       this.persist(st);

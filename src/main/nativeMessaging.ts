@@ -99,6 +99,12 @@ export function startBridge(
     res.end("GDM bridge");
   });
   server.listen(BRIDGE_PORT, "127.0.0.1");
+  // Port already taken (e.g. a second GDM instance racing the single-instance
+  // lock, or a leftover test process): log and continue — the app must not
+  // crash over the bridge, downloads simply come through the other instance.
+  server.on("error", (e: NodeJS.ErrnoException) => {
+    console.error(`[gdm] bridge port ${BRIDGE_PORT} unavailable: ${e.code || e.message}`);
+  });
   return server;
 }
 

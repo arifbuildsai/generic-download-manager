@@ -17,4 +17,5 @@ contextBridge.exposeInMainWorld("gdm", {
   onAddUrl: (cb: () => void) => ipcRenderer.on("ui:addurl", () => cb()),
   onScheduler: (cb: () => void) => ipcRenderer.on("ui:scheduler", () => cb()),
   onNotice: (cb: (n: unknown) => void) => ipcRenderer.on("ui:notice", (_e, n) => cb(n)),
+  onSettingsUpdate: (cb: (s: unknown) => void) => ipcRenderer.on("settings:update", (_e, s) => cb(s)),
 });

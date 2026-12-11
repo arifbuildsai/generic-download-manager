@@ -34,6 +34,9 @@ export interface TaskOptions {
   connections?: number;
   headers?: Record<string, string>;
   maxBytesPerSecond?: number; // 0 = unlimited
+  /** shared virtual-time limiter clock (TaskManager passes one for all tasks,
+   *  so a global speed limit stays global across concurrent downloads) */
+  limiter?: { nextAt: number };
   /** probe() result from the queue (avoids a second round trip before start) */
   probed?: { size: number; resumable: boolean; finalUrl: string };
 }
@@ -128,7 +131,7 @@ export class SegmentedDownloader extends EventEmitter {
       events: this,
       workers: new Set(),
       checkpointTimer: null,
-      limiter: { nextAt: Date.now() },
+      limiter: opts.limiter || { nextAt: Date.now() },
       aborted: false,
       wakeScheduled: false,
     };

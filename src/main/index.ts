@@ -237,6 +237,7 @@ ipcMain.handle("settings:set", (_e, patch: Record<string, unknown>) => {
   // run the scheduler only while a window is enabled; stop its timer otherwise
   if (next.schedule.enabled) scheduler.run();
   else scheduler.stop();
+  broadcast("settings:update", next); // keep every window's UI in sync
   return next;
 });
 

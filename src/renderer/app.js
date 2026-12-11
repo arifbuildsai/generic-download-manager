@@ -185,6 +185,13 @@ limitInput.addEventListener("change", () => {
     await window.gdm.setSettings({ speedLimitBytes: kbps * 1024 });
   }, 250);
 });
+// keep the box in sync when settings change from elsewhere (main, other windows)
+window.gdm.onSettingsUpdate?.((s) => {
+  if (s && typeof s.speedLimitBytes === "number") {
+    const kbps = Math.round(s.speedLimitBytes / 1024);
+    if (document.activeElement !== limitInput) limitInput.value = kbps;
+  }
+});
 
 /* ---- scheduler dialog ---- */
 const schDlg = $("#scheduler-dialog");
