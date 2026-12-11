@@ -50,11 +50,14 @@ engine, the UI and the browser bridge are all written here.
 Download the installer for your platform from the
 [Releases](../../releases) page:
 
-| Platform | Artifact |
-| --- | --- |
-| Windows | `GDM-<version>-setup.exe` (NSIS, per-user) or `GDM-<version>-portable.exe` |
-| macOS | `GDM-<version>-arm64.dmg` / `GDM-<version>-x64.dmg` |
-| Linux | `GDM-<version>.AppImage` or the `.deb` package |
+| Platform | Architecture | Artifact |
+| --- | --- | --- |
+| Windows 10/11 | x64 + ARM64 (one installer, picks automatically) | `Generic-Download-Manager-Setup-<version>.exe` |
+| Windows 10/11 (portable) | x64 | `GDM-<version>-portable.exe` |
+| macOS (Intel) | x64 | `Generic-Download-Manager-<version>.dmg` / `.zip` |
+| macOS (Apple Silicon) | arm64 | `Generic-Download-Manager-<version>-arm64.dmg` / `-arm64-mac.zip` |
+| Linux (Debian/Ubuntu) | x64 (amd64) | `generic-download-manager_<version>_amd64.deb` |
+| Linux (any distro) | x64 + arm64 | `Generic-Download-Manager-<version>.AppImage` / `...-arm64.AppImage` |
 
 ### Build from source
 
