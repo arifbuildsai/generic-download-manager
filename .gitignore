@@ -22,3 +22,7 @@ test/tmp/
 Thumbs.db
 .idea/
 .vscode/
+
+test/*.txt
+test/*.png
+test/unl.txt
