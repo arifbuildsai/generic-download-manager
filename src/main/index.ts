@@ -12,10 +12,12 @@ import {
   startBridge,
   registerNativeHost,
   extensionIdFromManifest,
+  nativeHostRegistered,
   IncomingDownload,
   BRIDGE_PORT,
   NATIVE_HOST_ID,
 } from "./nativeMessaging";
+import { detectBrowsers, STORE_URL } from "./browserIntegration";
 import { runNativeHost } from "./nativeHost";
 import { CATEGORIES } from "./categories";
 import { Scheduler } from "./scheduler";
@@ -50,12 +52,6 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
     },
-  });
-  win.webContents.on("did-fail-load", (_e, code, desc, url) => {
-    fs.appendFileSync("D:\\OpenCode\\IDM\\test\\renderer-probe.txt", `FAIL-LOAD ${code} ${desc} ${url}\n`);
-  });
-  win.webContents.on("console-message", (_e, level, message, line, sourceId) => {
-    fs.appendFileSync("D:\\OpenCode\\IDM\\test\\renderer-probe.txt", `CONSOLE ${level} ${message} (${sourceId}:${line})\n`);
   });
   win.loadFile(path.join(appDir, "..", "renderer", "index.html"));
 }
@@ -113,7 +109,7 @@ if (NATIVE_HOST_MODE) {
   });
 
   app.whenReady().then(() => {
-    tm = new TaskManager({ downloadDir, tempDir, maxConnections: 8 });
+    tm = new TaskManager({ downloadDir, tempDir, maxConnections: 16 });
     tm.on("update", (st: unknown) => broadcast("task:update", st));
     tm.on("completed", (st: any) => {
       if (win) win.webContents.send("task:completed", { id: st.id, fileName: st.fileName, filePath: st.filePath });
@@ -172,6 +168,16 @@ if (NATIVE_HOST_MODE) {
               label: "Scheduler...",
               accelerator: "CmdOrCtrl+T",
               click: () => win?.webContents.send("ui:scheduler"),
+            },
+          ],
+        },
+        {
+          label: "Tools",
+          submenu: [
+            {
+              label: "Browser Integration...",
+              accelerator: "CmdOrCtrl+B",
+              click: () => win?.webContents.send("ui:integration"),
             },
           ],
         },
@@ -251,3 +257,51 @@ ipcMain.handle("app:writeExtension", () => {
   const dir = path.join(rootDir, "extension");
   return fs.existsSync(dir) ? dir : null;
 });
+
+/* ---------- browser integration (setup wizard) ---------- */
+
+/** Is the native host registered with at least one browser? */
+ipcMain.handle("integration:hostRegistered", () => nativeHostRegistered());
+
+/** Is the bridge alive (i.e. will the extension find the app)? */
+ipcMain.handle("integration:bridgeUp", async () => {
+  // Our own bridge answers /ping; ask it to prove the full loop works.
+  return await new Promise<boolean>((resolve) => {
+    const req = require("http").request(
+      { host: "127.0.0.1", port: BRIDGE_PORT, path: "/ping", method: "GET", timeout: 2000 },
+      (res: import("http").IncomingMessage) => {
+        res.resume();
+        resolve(res.statusCode === 200);
+      }
+    );
+    req.on("error", () => resolve(false));
+    req.on("timeout", () => { req.destroy(); resolve(false); });
+    req.end();
+  });
+});
+
+/** Re-register the native host (Setup wizard "Register host" step). */
+ipcMain.handle("integration:registerHost", () => {
+  try {
+    registerNativeHost({
+      exePath: process.execPath,
+      args: app.isPackaged ? ["--native-host"] : [app.getAppPath(), "--native-host"],
+      hostDir: path.join(rootDir, "native-host"),
+      extensionId,
+    });
+    return { ok: nativeHostRegistered() };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+});
+
+/** Open a URL in the user's default browser (store page / extension folder guide). */
+ipcMain.handle("integration:openExternal", (_e, url: string) => {
+  if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+});
+
+/** Which browsers are installed, and which already have the host manifest. */
+ipcMain.handle("integration:detectBrowsers", () => detectBrowsers());
+
+/** The Chrome Web Store listing URL (also used by the renderer's "Add to Chrome"). */
+ipcMain.handle("integration:storeUrl", () => STORE_URL);

@@ -19,6 +19,7 @@
         <input id="limit-input" type="number" min="0" step="1" /> <b>KB/s</b>
       </label>
       <button id="btn-scheduler" title="Download scheduler (Ctrl+T)">&#9200; Scheduler</button>
+      <button id="btn-integration" title="Browser Integration (Ctrl+B)">&#127760; Browser</button>
       <span id="global-speed">0 KB/s</span>
     </header>
 
@@ -92,6 +93,21 @@
         <div class="dialog-actions">
           <button type="submit" id="sch-save">Save</button>
           <button type="button" id="sch-cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="integration-dialog">
+      <form method="dialog" id="integration-form">
+        <h3>Browser Integration</h3>
+        <div id="integration-status" class="int-status">Checking&hellip;</div>
+        <ul id="integration-browsers" class="int-browsers"></ul>
+        <p class="hint">GDM needs its browser extension plus a small native host to receive downloads. Install the extension from the Chrome Web Store, then press <b>Test connection</b>.</p>
+        <div class="dialog-actions">
+          <button type="button" id="int-add">Add to Chrome</button>
+          <button type="button" id="int-register">Register host</button>
+          <button type="button" id="int-test">Test connection</button>
+          <button type="button" id="int-close">Close</button>
         </div>
       </form>
     </dialog>

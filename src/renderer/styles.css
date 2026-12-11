@@ -191,6 +191,34 @@ dialog input {
 #scheduler-dialog .time-row input[type="time"] { width: auto; }
 #scheduler-dialog .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
 
+/* browser integration dialog */
+#integration-dialog { min-width: 520px; }
+.int-status {
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.int-status.ok   { background: #e6f6ea; color: #1a7f37; }
+.int-status.warn { background: #fff6e0; color: #9a6700; }
+.int-browsers {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.int-browsers li { padding: 7px 12px; font-size: 13px; }
+.int-browsers li + li { border-top: 1px solid var(--border); }
+.int-browsers li.integrated { color: #1a7f37; font-weight: 600; }
+.int-browsers li.detected { color: var(--muted); }
+#int-add { background: var(--accent); color: #fff; }
+#int-add:hover { background: var(--accent-dark); }
+#int-register, #int-test { background: #eee; }
+#int-close { background: #eee; }
+
 /* toolbar speed limiter */
 #limit-box {
   display: flex; align-items: center; gap: 6px;

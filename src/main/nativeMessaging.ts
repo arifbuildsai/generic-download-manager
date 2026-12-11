@@ -202,6 +202,28 @@ export function addStoreExtensionId(id: string): void {
   fs.writeFileSync(listFile, [...have].join("\n") + "\n", "utf8");
 }
 
+/** True when at least one browser has the native host registered. */
+export function nativeHostRegistered(): boolean {
+  if (process.platform === "win32") {
+    for (const key of WIN_VENDORS) {
+      try {
+        execSync(`reg query "${key}${NATIVE_HOST_ID}"`, { stdio: "ignore" });
+        return true; // reg exits 0 only when the key exists
+      } catch {
+        /* try the next browser */
+      }
+    }
+    return false;
+  }
+  const dirs = browserManifestDirs();
+  for (const dir of [...dirs.chrome, ...dirs.firefox]) {
+    try {
+      if (fs.existsSync(path.join(dir, NATIVE_HOST_ID + ".json"))) return true;
+    } catch {}
+  }
+  return false;
+}
+
 /** Write the host launcher + manifests and register them with the browsers. */
 export function registerNativeHost(reg: HostRegistration): void {
   const hostDir = reg.hostDir;

@@ -223,6 +223,64 @@ $("#scheduler-form").addEventListener("submit", async (e) => {
 });
 window.gdm.onNotice((n) => alert(n?.text || String(n)));
 
+/* ---- browser integration dialog ---- */
+const intDlg = $("#integration-dialog");
+function intStatus(host, bridge) {
+  const el = $("#integration-status");
+  if (host && bridge) {
+    el.textContent = "Connected — browser extension can hand downloads to GDM.";
+    el.className = "int-status ok";
+  } else if (bridge) {
+    el.textContent = "App bridge is live, but the native host is not registered yet — press Register host.";
+    el.className = "int-status warn";
+  } else if (host) {
+    el.textContent = "Native host registered, but the app bridge is not reachable. Is GDM running?";
+    el.className = "int-status warn";
+  } else {
+    el.textContent = "Not integrated yet — install the extension, then Register host.";
+    el.className = "int-status warn";
+  }
+}
+function renderBrowsers(browsers) {
+  const ul = $("#integration-browsers");
+  ul.textContent = "";
+  for (const b of browsers || []) {
+    const li = document.createElement("li");
+    li.textContent = `${b.integrated ? "✓" : "•"} ${b.name}`;
+    li.className = b.integrated ? "integrated" : "detected";
+    ul.appendChild(li);
+  }
+  if (!ul.children.length) {
+    const li = document.createElement("li");
+    li.textContent = "No supported browser detected";
+    ul.appendChild(li);
+  }
+}
+async function refreshIntegration() {
+  const s = await window.gdm.integrationStatus();
+  intStatus(s.host, s.bridge);
+  renderBrowsers(s.browsers);
+  return s;
+}
+async function openIntegration() {
+  intDlg.showModal();
+  await refreshIntegration();
+}
+$("#btn-integration").addEventListener("click", openIntegration);
+window.gdm.onIntegration(openIntegration);
+$("#int-close").addEventListener("click", () => intDlg.close());
+$("#int-add").addEventListener("click", async () => {
+  const s = await window.gdm.integrationStatus();
+  window.gdm.openExternal(s.storeUrl);
+});
+$("#int-register").addEventListener("click", async () => {
+  $("#int-register").disabled = true;
+  try { await window.gdm.registerHost(); } catch {}
+  $("#int-register").disabled = false;
+  await refreshIntegration();
+});
+$("#int-test").addEventListener("click", refreshIntegration);
+
 initLimit();
 
 /* sidebar filter */

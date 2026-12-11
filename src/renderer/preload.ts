@@ -12,6 +12,16 @@ contextBridge.exposeInMainWorld("gdm", {
   pickFolder: () => ipcRenderer.invoke("dialog:pickFolder"),
   getSettings: () => ipcRenderer.invoke("settings:get"),
   setSettings: (patch: unknown) => ipcRenderer.invoke("settings:set", patch),
+  integrationStatus: () =>
+    Promise.all([
+      ipcRenderer.invoke("integration:hostRegistered"),
+      ipcRenderer.invoke("integration:bridgeUp"),
+      ipcRenderer.invoke("integration:detectBrowsers"),
+      ipcRenderer.invoke("integration:storeUrl"),
+    ]).then(([host, bridge, browsers, storeUrl]) => ({ host, bridge, browsers, storeUrl })),
+  registerHost: () => ipcRenderer.invoke("integration:registerHost"),
+  openExternal: (url: string) => ipcRenderer.invoke("integration:openExternal", url),
+  onIntegration: (cb: () => void) => ipcRenderer.on("ui:integration", () => cb()),
   onUpdate: (cb: (t: unknown) => void) => ipcRenderer.on("task:update", (_e, t) => cb(t)),
   onCompleted: (cb: (t: unknown) => void) => ipcRenderer.on("task:completed", (_e, t) => cb(t)),
   onAddUrl: (cb: () => void) => ipcRenderer.on("ui:addurl", () => cb()),
