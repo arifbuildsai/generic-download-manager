@@ -7,6 +7,8 @@ with a browser extension that takes over downloads from Chrome, Edge and Firefox
 No third-party download-engine code, no bundled binaries from other managers: the
 engine, the UI and the browser bridge are all written here.
 
+![GDM — Generic Download Manager banner](build/social-preview.png)
+
 ```
 ┌─────────────┐   native messaging    ┌──────────────────────────────┐
 │  Browser    │◄─────────────────────►│  GDM app                     │
