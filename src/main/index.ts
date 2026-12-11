@@ -98,7 +98,10 @@ if (NATIVE_HOST_MODE) {
 
   // one download manager per user; a second launch focuses the existing window
   if (!app.requestSingleInstanceLock()) {
-    app.quit();
+    // app.quit() would still fire whenReady in this Electron version, which
+    // briefly opened a window and then died (looked like a crash). exit now,
+    // before anything starts; the running instance gets "second-instance".
+    app.exit(0);
   }
   app.on("second-instance", () => {
     if (win && !win.isDestroyed()) {
