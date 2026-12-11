@@ -64,7 +64,9 @@ const MIN_SPLIT = 1 << 20; // 1 MB minimum segment to split
 const CHECKPOINT_MS = Number(process.env.GDM_CHECKPOINT_MS || process.env.GDM_CHECKPOINT_MS || 10_000);
 const RETRIES = 8;
 const RETRY_DELAY_MS = 1500;
-const STALL_TIMEOUT_MS = 6_000; // no data for 6s -> destroy request and re-issue
+const STALL_TIMEOUT_MS = 10_000; // no data for 10s -> destroy request and re-issue
+// (6s was too aggressive on high-latency links: a slow TLS handshake or a
+// congested trans-continental hop can legitimately exceed it)
 
 type Seg = {
   index: string;
@@ -77,9 +79,18 @@ type Seg = {
   limiter: { nextAt: number };
   aborted: boolean;
   wakeScheduled: boolean;
+  /** pooled keep-alive sockets, reused across range requests */
+  agents: { http: http.Agent; https: https.Agent } | null;
 };
 
-function httpGet(url: string, headers: Record<string, string>, sink: (res: http.IncomingMessage) => void, onError: (e: Error) => void, onHeaders?: (res: http.IncomingMessage) => boolean) {
+function httpGet(
+  url: string,
+  headers: Record<string, string>,
+  sink: (res: http.IncomingMessage) => void,
+  onError: (e: Error) => void,
+  onHeaders?: (res: http.IncomingMessage) => boolean,
+  agent?: http.Agent | false
+) {
   const u = new URL(url);
   const mod = u.protocol === "https:" ? https : http;
   const req = mod.get(
@@ -89,10 +100,11 @@ function httpGet(url: string, headers: Record<string, string>, sink: (res: http.
         "User-Agent": headers["User-Agent"] || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GDM/0.1",
         ...headers,
       },
-      // fresh TCP connection per request: destroying a response mid-stream
-      // (segment boundary hit) must never kill a keep-alive socket another
-      // worker is waiting on
-      agent: false,
+      // keep-alive agent by default: re-issuing a range request reuses the warm
+      // TCP+TLS connection instead of paying a fresh handshake every time
+      // (a mid-stream destroy closes only that request's own socket — a pooled
+      // free socket never has an in-flight response, so reuse is safe).
+      agent: agent === undefined ? false : agent,
     },
     (res) => {
       // follow redirects (up to 5 handled by caller re-issuing)
@@ -110,6 +122,9 @@ function httpGet(url: string, headers: Record<string, string>, sink: (res: http.
   );
   req.on("error", onError);
   req.on("socket", (s: any) => {
+    // small packets (TLS handshake tail, range-request headers) must not wait
+    // for Nagle's algorithm on high-latency links
+    s.setNoDelay?.(true);
     if (process.env.PHOTON_DEBUG) {
       s.on("close", (e: any) => console.error("[dbg] socket close", e));
       s.on("timeout", () => console.error("[dbg] socket TIMEOUT"));
@@ -134,6 +149,7 @@ export class SegmentedDownloader extends EventEmitter {
       limiter: opts.limiter || { nextAt: Date.now() },
       aborted: false,
       wakeScheduled: false,
+      agents: null,
     };
   }
 
@@ -450,7 +466,11 @@ export class SegmentedDownloader extends EventEmitter {
                     settle(true);
                     return;
                   }
-                  if (flowControl()) res.resume();
+                  // ALWAYS resume: the limit may have been lifted while this
+                  // chunk waited on the limiter — gating on flowControl() here
+                  // would leave a paused socket parked forever (stall + retry).
+                  // resuming a stream that was never paused is a no-op.
+                  res.resume();
                 }, () => { res.destroy(); settle(false); });
               });
               res.on("end", () => {
@@ -468,7 +488,8 @@ export class SegmentedDownloader extends EventEmitter {
                 if (!res.complete) { closedEarly = true; if (!writing) settle(true); }
               });
               return true;
-            }
+            },
+            this.getAgents()[url.startsWith("https:") ? "https" : "http"]
           );
           if (currentReq) armStall(currentReq);
         };
@@ -525,6 +546,32 @@ export class SegmentedDownloader extends EventEmitter {
     }
   }
 
+  /**
+   * Pooled keep-alive sockets shared by all this download's range requests.
+   * Re-issuing a request reuses a warm TCP+TLS connection instead of paying a
+   * fresh handshake — on high-latency links that is seconds saved per
+   * segment boundary. Sockets are per-origin inside the Agent, so redirects
+   * to another host just pool separately.
+   */
+  private getAgents(): { http: http.Agent; https: https.Agent } {
+    if (!this.seg.agents) {
+      const o = {
+        keepAlive: true,
+        keepAliveMsecs: 30_000,
+        maxSockets: Math.max(16, (this.opts.connections ?? 8) * 2),
+      };
+      this.seg.agents = { http: new http.Agent(o), https: new https.Agent(o) };
+    }
+    return this.seg.agents;
+  }
+
+  /** Close pooled idle sockets so nothing is left hanging after the task ends. */
+  private disposeAgents(): void {
+    try { this.seg.agents?.http.destroy(); } catch {}
+    try { this.seg.agents?.https.destroy(); } catch {}
+    this.seg.agents = null;
+  }
+
   private async throttle(n: number): Promise<void> {
     const max = this.opts.maxBytesPerSecond || 0;
     if (!max) return; // unlimited: never touch the hot path
@@ -570,6 +617,7 @@ export class SegmentedDownloader extends EventEmitter {
     this.seg.checkpointTimer = null;
     await this.seg.file?.close();
     this.seg.file = null;
+    this.disposeAgents();
     // assemble: the temp sparse file IS the final file
     try {
       await fsp.unlink(st.filePath);
@@ -590,6 +638,7 @@ export class SegmentedDownloader extends EventEmitter {
     try { fs.writeFileSync(this.opts.tempPath + ".gdm.json", JSON.stringify(this.state, null, 2)); } catch {}
     await this.seg.file?.close().catch(() => {});
     this.seg.file = null;
+    this.disposeAgents();
     this.emit("update", this.state);
   }
 
