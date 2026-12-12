@@ -148,7 +148,8 @@ if (NATIVE_HOST_MODE) {
     tm = new TaskManager({ downloadDir, tempDir, maxConnections: 16 });
     tm.on("update", (st: unknown) => broadcast("task:update", st));
     tm.on("completed", (st: any) => {
-      if (win) win.webContents.send("task:completed", { id: st.id, fileName: st.fileName, filePath: st.filePath });
+      if (win && !win.isDestroyed())
+        win.webContents.send("task:completed", { id: st.id, fileName: st.fileName, filePath: st.filePath });
       maybeShutdownWhenDone();
     });
 
