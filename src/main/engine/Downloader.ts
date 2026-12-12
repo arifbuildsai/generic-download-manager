@@ -27,6 +27,32 @@ export type TaskStatus =
   | "error"
   | "queued";
 
+/**
+ * Filename a server asked for via Content-Disposition. Download endpoints like
+ * GitHub release assets redirect to opaque object-store URLs (signed query,
+ * UUID basename), so this header is the only place the real name survives.
+ * Handles RFC 5987 `filename*=UTF-8''...` and the plain/quoted form.
+ */
+export function nameFromDisposition(cd?: string): string | undefined {
+  if (!cd) return undefined;
+  const star = /filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(cd);
+  if (star) {
+    const raw = star[2].trim().replace(/^"|"$/g, "");
+    try {
+      const decoded = decodeURIComponent(raw);
+      if (decoded.trim()) return decoded.trim();
+    } catch {
+      if (raw) return raw;
+    }
+  }
+  const plain = /filename\s*=\s*("([^"]*)"|([^;]+))/i.exec(cd);
+  if (plain) {
+    const name = (plain[2] ?? plain[3] ?? "").trim();
+    if (name) return name;
+  }
+  return undefined;
+}
+
 export interface TaskOptions {
   url: string;
   filePath: string; // final destination
@@ -38,7 +64,7 @@ export interface TaskOptions {
    *  so a global speed limit stays global across concurrent downloads) */
   limiter?: { nextAt: number };
   /** probe() result from the queue (avoids a second round trip before start) */
-  probed?: { size: number; resumable: boolean; finalUrl: string };
+  probed?: { size: number; resumable: boolean; finalUrl: string; fileName?: string };
 }
 
 export interface TaskState {
@@ -107,14 +133,20 @@ function httpGet(
       agent: agent === undefined ? false : agent,
     },
     (res) => {
-      // follow redirects (up to 5 handled by caller re-issuing)
-      if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        res.resume();
-        sink(res); // caller sees redirect via onHeaders
+      // When the caller wants to inspect headers (probe, segment workers) it
+      // handles redirects itself — calling sink() here would swallow the 3xx
+      // and leave the caller waiting forever.
+      if (onHeaders) {
+        if (!onHeaders(res)) {
+          res.resume();
+          return;
+        }
+        sink(res);
         return;
       }
-      if (onHeaders && !onHeaders(res)) {
+      if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
+        sink(res);
         return;
       }
       sink(res);
@@ -154,7 +186,7 @@ export class SegmentedDownloader extends EventEmitter {
   }
 
   /** Probe the server: size, accept-ranges, final URL after redirects, filename. */
-  async probe(): Promise<{ size: number; resumable: boolean; finalUrl: string }> {
+  async probe(): Promise<{ size: number; resumable: boolean; finalUrl: string; fileName?: string }> {
     return new Promise((resolve, reject) => {
       let redirects = 0;
       const attempt = (url: string) => {
@@ -177,12 +209,13 @@ export class SegmentedDownloader extends EventEmitter {
             const size = cr
               ? parseInt(String(cr).split("/")[1] || "0", 10)
               : parseInt(res.headers["content-length"] || "0", 10);
+            const fileName = nameFromDisposition(res.headers["content-disposition"] as string | undefined);
             res.resume();
             if (code === 206) {
-              resolve({ size, resumable: true, finalUrl: url });
+              resolve({ size, resumable: true, finalUrl: url, fileName });
             } else if (code === 200) {
               // server ignored Range: download whole file single stream
-              resolve({ size, resumable: acceptRanges, finalUrl: url });
+              resolve({ size, resumable: acceptRanges, finalUrl: url, fileName });
             } else {
               reject(new Error(`HTTP ${code} ${res.statusMessage || ""}`));
             }

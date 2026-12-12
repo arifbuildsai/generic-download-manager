@@ -16,6 +16,24 @@ export interface TaskManagerOptions {
   maxConnections: number; // global default (1..32)
 }
 
+/**
+ * Turn a candidate name into something safe to write on every platform.
+ * Returns undefined for names that carry no information (Chrome's
+ * "Unconfirmed 123.crdownload" placeholder, empty strings, dot-only names).
+ */
+export function safeFileName(candidate?: string): string | undefined {
+  if (!candidate) return undefined;
+  let name = candidate.trim().split(/[\\/]/).pop()?.trim() ?? "";
+  if (!name) return undefined;
+  // Chrome names a download this way until the server's name is known.
+  if (/^Unconfirmed(\s+\d+)?/i.test(name) || /\.crdownload$/i.test(name)) return undefined;
+  name = name
+    .replace(/[\u0000-\u001f<>:"|?*]/g, "_") // illegal on Windows, unwise elsewhere
+    .replace(/[. ]+$/, ""); // Windows drops trailing dots/spaces
+  if (!name || name === "." || name === "..") return undefined;
+  return name;
+}
+
 export class TaskManager extends EventEmitter {
   private tasks = new Map<string, { state: TaskState; dl?: SegmentedDownloader }>();
   private opts: TaskManagerOptions;
@@ -104,10 +122,12 @@ export class TaskManager extends EventEmitter {
     const info = await dl.probe();
     const urlPath = new URL(info.finalUrl).pathname;
     const urlName = decodeURIComponent(path.basename(urlPath)) || "download";
-    // A browser-suggested name knows best (redirects like codeload's
-    // /zip/refs/heads/main lose the .zip a URL guess would never find).
-    const hint = fileNameHint?.trim();
-    const fileName = hint || urlName;
+    // Name priority: what the browser saw (Chrome resolves the site's name),
+    // then the server's Content-Disposition, then the URL basename. Redirect
+    // targets like GitHub's object store end in a UUID, so a URL guess alone
+    // silently loses the real name and its extension.
+    const fileName =
+      safeFileName(fileNameHint) || safeFileName(info.fileName) || urlName;
 
     const category = categorize(fileName);
     const dir = saveDir || path.join(this.opts.downloadDir, category);

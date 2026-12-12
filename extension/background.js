@@ -79,18 +79,49 @@ async function cookiesFor(url) {
   }
 }
 
-async function takeover(item) {
-  const url = item.finalUrl || item.url;
-  if (!/^https?:/i.test(url)) return;
+/** Chrome's placeholder before the server's filename is known. */
+function unconfirmed(name) {
+  return !name || /^Unconfirmed(\s+\d+)?/i.test(name) || /\.crdownload$/i.test(name);
+}
+
+/**
+ * chrome.downloads.onCreated fires before Chrome has resolved the file name —
+ * item.filename is empty or "Unconfirmed 123.crdownload" ("filename" only
+ * changes once the response headers arrive). Waiting a moment here is what
+ * keeps the site's real name (and its .exe/.zip) instead of a redirect UUID.
+ */
+async function settledItem(item) {
+  let last = item;
+  for (let i = 0; i < 25; i++) {
+    const base = last.filename ? last.filename.split(/[\\/]/).pop() : "";
+    if (!unconfirmed(base) || last.state === "interrupted" || last.state === "complete") return last;
+    await new Promise((r) => setTimeout(r, 80));
+    try {
+      const [fresh] = await chrome.downloads.search({ id: item.id });
+      if (fresh) last = fresh;
+    } catch {
+      break;
+    }
+  }
+  return last;
+}
+
+async function takeover(created) {
+  const firstUrl = created.finalUrl || created.url || "";
+  if (!/^https?:/i.test(firstUrl)) return;
   // GDM is not a torrent client: keep .torrent downloads in the browser
-  if (/\.torrent(?:$|\?)/i.test(url)) return;
+  if (/\.torrent(?:$|\?)/i.test(firstUrl)) return;
+
+  const item = await settledItem(created);
+  const url = item.finalUrl || item.url || firstUrl;
+  const base = item.filename ? item.filename.split(/[\\/]/).pop() : "";
 
   const payload = {
     url,
     referer: item.referrer && item.referrer !== "" ? item.referrer : undefined,
     cookies: await cookiesFor(url),
     userAgent: navigator.userAgent,
-    fileName: item.filename ? item.filename.split(/[\\/]/).pop() : undefined,
+    fileName: unconfirmed(base) ? undefined : base,
   };
 
   const accepted = await sendToApp(payload);
