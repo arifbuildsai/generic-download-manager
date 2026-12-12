@@ -47,7 +47,7 @@ export function extensionIdFromManifest(manifestPath: string): string | null {
 
 /** Small HTTP server the extension and the native host relay talk to. */
 export function startBridge(
-  onDownload: (d: IncomingDownload) => void,
+  onDownload: (d: IncomingDownload) => void | Promise<void>,
   extensionId: string | null
 ): http.Server {
   const server = http.createServer((req, res) => {
@@ -78,20 +78,32 @@ export function startBridge(
       let body = "";
       req.on("data", (c) => (body += c));
       req.on("end", () => {
-        try {
-          const d: IncomingDownload = JSON.parse(body);
+        // Answer only after the download is actually queued: the extension
+        // cancels the browser's own copy on {"ok":true}. Replying early (as
+        // this used to) meant a failed add silently lost the file.
+        void (async () => {
+          let d: IncomingDownload;
+          try {
+            d = JSON.parse(body);
+          } catch {
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end('{"ok":false,"error":"bad json"}');
+            return;
+          }
           if (!d || typeof d.url !== "string" || !/^https?:/i.test(d.url)) {
             res.writeHead(400, { "Content-Type": "application/json" });
             res.end('{"ok":false,"error":"bad url"}');
             return;
           }
-          onDownload(d);
-          res.writeHead(200, { "Content-Type": "application/json" });
-          res.end('{"ok":true}');
-        } catch {
-          res.writeHead(400, { "Content-Type": "application/json" });
-          res.end('{"ok":false,"error":"bad json"}');
-        }
+          try {
+            await onDownload(d);
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end('{"ok":true}');
+          } catch (e) {
+            res.writeHead(500, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: false, error: String((e as Error)?.message || e) }));
+          }
+        })();
       });
       return;
     }

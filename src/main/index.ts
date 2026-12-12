@@ -5,7 +5,7 @@
  *  - normal GUI download manager
  *  - browser native messaging host when started with `--native-host`
  */
-import { app, BrowserWindow, ipcMain, dialog, shell, Menu } from "electron";
+import { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage } from "electron";
 import path from "path";
 import { TaskManager } from "./engine/TaskManager";
 import {
@@ -30,6 +30,9 @@ let win: BrowserWindow | null = null;
 let tm: TaskManager;
 let settings: SettingsStore;
 let scheduler: Scheduler;
+/** true while quitting for real, so the close-to-tray handler steps aside */
+let isQuitting = false;
+let tray: Tray | null = null;
 
 const appDir = __dirname; // dist/main (dev) or app.asar/dist/main (packaged)
 // In a packaged app the extension + native host live in resources/ (extraResources)
@@ -53,7 +56,35 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  // A download manager keeps running when its window is closed (downloads
+  // must continue). Hide to the tray instead of destroying the only window,
+  // which used to leave a windowless process that could never be shown again.
+  win.on("close", (e) => {
+    if (isQuitting) return;
+    e.preventDefault();
+    win?.hide();
+    tray?.displayBalloon?.({
+      title: "GDM is still running",
+      content: "Downloads continue in the background. Click the tray icon to reopen.",
+    });
+  });
+  win.on("closed", () => {
+    win = null;
+  });
   win.loadFile(path.join(appDir, "..", "renderer", "index.html"));
+}
+
+/** Recreate the window if it is gone, so a second launch always shows the app. */
+function ensureWindow(): BrowserWindow {
+  if (!win || win.isDestroyed()) createWindow();
+  return win!;
+}
+
+function showWindow() {
+  const w = ensureWindow();
+  if (w.isMinimized()) w.restore();
+  w.show();
+  w.focus();
 }
 
 /** Window/taskbar icon: bundled icon.png next to the app (dev) or in resources (packaged). */
@@ -104,11 +135,13 @@ if (NATIVE_HOST_MODE) {
     app.exit(0);
   }
   app.on("second-instance", () => {
-    if (win && !win.isDestroyed()) {
-      if (win.isMinimized()) win.restore();
-      win.show();
-      win.focus();
-    }
+    // The window may have been closed to the tray (or destroyed): reopening
+    // must always bring the UI back — this is what "app won't open" was.
+    showWindow();
+  });
+
+  app.on("before-quit", () => {
+    isQuitting = true;
   });
 
   app.whenReady().then(() => {
@@ -129,16 +162,25 @@ if (NATIVE_HOST_MODE) {
     );
     if (settings.value.schedule.enabled) scheduler.run();
 
-    startBridge((d: IncomingDownload) => {
+    // Same URL handed over twice (the extension retries over native messaging
+    // when the HTTP reply is slow) must not create a second identical task.
+    const inflight = new Map<string, Promise<unknown>>();
+    startBridge(async (d: IncomingDownload) => {
       const headers: Record<string, string> = {};
       if (d.userAgent) headers["User-Agent"] = d.userAgent;
       if (d.referer) headers.Referer = d.referer;
       if (d.cookies) headers.Cookie = d.cookies;
-      void tm.add(d.url, undefined, headers, true, d.fileName);
-      if (win) {
-        win.show();
-        win.focus();
+      const key = `${d.url}|${d.fileName || ""}`;
+      let job = inflight.get(key);
+      if (!job) {
+        job = tm.add(d.url, undefined, headers, true, d.fileName);
+        inflight.set(
+          key,
+          job.finally(() => inflight.delete(key))
+        );
       }
+      await job;
+      showWindow();
     }, extensionId);
 
     registerNativeHost({
@@ -147,6 +189,30 @@ if (NATIVE_HOST_MODE) {
       hostDir: path.join(rootDir, "native-host"),
       extensionId,
     });
+
+    // Tray: the window hides here on close, downloads keep running, and there
+    // is always a visible way back in (plus an explicit Quit).
+    try {
+      tray = new Tray(nativeImage.createFromPath(winIcon()));
+      tray.setToolTip("Generic Download Manager");
+      tray.setContextMenu(
+        Menu.buildFromTemplate([
+          { label: "Open GDM", click: () => showWindow() },
+          { type: "separator" },
+          {
+            label: "Quit GDM",
+            click: () => {
+              isQuitting = true;
+              app.quit();
+            },
+          },
+        ])
+      );
+      tray.on("click", () => showWindow());
+      tray.on("double-click", () => showWindow());
+    } catch {
+      /* tray unsupported in this session: window close still hides */
+    }
 
     createWindow();
 
@@ -201,11 +267,7 @@ if (NATIVE_HOST_MODE) {
 
   // macOS: clicking the dock icon reopens the window
   app.on("activate", () => {
-    if (!win || win.isDestroyed()) {
-      if (app.isReady()) createWindow();
-    } else {
-      win.show();
-    }
+    if (!isQuitting) showWindow();
   });
 }
 

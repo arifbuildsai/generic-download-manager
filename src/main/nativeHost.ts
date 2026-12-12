@@ -74,7 +74,9 @@ async function forward(payload: unknown): Promise<{ ok: boolean; error?: string 
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(5000),
+      // the bridge replies after the app has queued the download (it probes
+      // first), so this must outlast the extension's own HTTP attempt
+      signal: AbortSignal.timeout(20000),
     });
     const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
     return { ok: body.ok !== false, error: body.error };

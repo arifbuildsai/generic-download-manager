@@ -38,7 +38,9 @@ async function postDirect(payload) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(6000),
+      // The app only answers once the download is actually queued (probe +
+      // file decision), so allow for a slow server before giving up.
+      signal: AbortSignal.timeout(15000),
     });
     const body = await r.json().catch(() => ({}));
     return body && body.ok === true;
