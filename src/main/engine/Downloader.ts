@@ -170,6 +170,10 @@ export class SegmentedDownloader extends EventEmitter {
 
   constructor(public state: TaskState, private opts: TaskOptions) {
     super();
+    // The URL a download STARTED from (e.g. huggingface.co/.../resolve/...)
+    // usually redirects to a signed CDN URL that expires. Keep the original
+    // so a 403 late in a huge download can re-resolve a fresh one.
+    this.originalUrl = opts.url;
     this.seg = {
       index: state.id,
       file: null,
@@ -186,7 +190,7 @@ export class SegmentedDownloader extends EventEmitter {
   }
 
   /** Probe the server: size, accept-ranges, final URL after redirects, filename. */
-  async probe(): Promise<{ size: number; resumable: boolean; finalUrl: string; fileName?: string }> {
+  async probe(startUrl?: string): Promise<{ size: number; resumable: boolean; finalUrl: string; fileName?: string }> {
     return new Promise((resolve, reject) => {
       let redirects = 0;
       const attempt = (url: string) => {
@@ -223,7 +227,7 @@ export class SegmentedDownloader extends EventEmitter {
           }
         );
       };
-      attempt(this.opts.url);
+      attempt(startUrl || this.opts.url);
     });
   }
 
@@ -395,6 +399,28 @@ export class SegmentedDownloader extends EventEmitter {
     }
   }
 
+  private originalUrl = "";
+  private lastSignedRefresh = 0;
+
+  /**
+   * The original URL redirected to a signed, expiring CDN URL (HuggingFace,
+   * S3-style links). A 403 late in a multi-GB download means the signature
+   * expired, not that the server is gone: follow the ORIGINAL URL's redirect
+   * chain again for a fresh signature and keep going. Throttled so parallel
+   * workers don't stampede the origin.
+   */
+  private async refreshSignedUrl(): Promise<void> {
+    if (!this.originalUrl || Date.now() - this.lastSignedRefresh < 30_000) return;
+    this.lastSignedRefresh = Date.now();
+    try {
+      const info = await this.probe(this.originalUrl);
+      if (info.finalUrl) (this.seg.opts as { url: string }).url = info.finalUrl;
+      if (process.env.PHOTON_DEBUG) console.error("[dbg] signed URL refreshed");
+    } catch {
+      /* origin unreachable right now: the retry loop keeps trying */
+    }
+  }
+
   private async downloadSegment(segment: Segment, worker: { aborted: boolean }): Promise<void> {
     const st = this.state;
     for (let attempt = 0; attempt < RETRIES; attempt++) {
@@ -451,7 +477,17 @@ export class SegmentedDownloader extends EventEmitter {
                 attempt(new URL(res.headers.location as string, url).toString());
                 return false;
               }
-              if (res.statusCode! >= 400) { res.resume(); settle(false); return false; }
+              if (res.statusCode! >= 400) {
+                res.resume();
+                if (res.statusCode === 403 || res.statusCode === 401) {
+                  // expired signed URL: re-resolve from the original link,
+                  // THEN let the retry loop re-read the fresh URL
+                  void this.refreshSignedUrl().then(() => settle(false));
+                  return false;
+                }
+                settle(false);
+                return false;
+              }
               res.on("data", (chunk: Buffer) => {
                 if (settled) return;
                 // Backpressure: exactly one chunk in flight per request. Without
