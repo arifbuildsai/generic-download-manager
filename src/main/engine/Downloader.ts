@@ -55,6 +55,10 @@ export function nameFromDisposition(cd?: string): string | undefined {
 
 export interface TaskOptions {
   url: string;
+  /** the pre-redirect source URL (huggingface.co/.../resolve/...): kept so a
+   *  403 from an expired signed CDN URL can be re-resolved at any time,
+   *  including after a restart or pause/resume */
+  sourceUrl?: string;
   filePath: string; // final destination
   tempPath: string; // sparse part file
   connections?: number;
@@ -70,6 +74,9 @@ export interface TaskOptions {
 export interface TaskState {
   id: string;
   url: string;
+  /** pre-redirect original URL — survives restarts so signed CDN URLs can
+   *  always be re-resolved (see refreshSignedUrl) */
+  sourceUrl?: string;
   filePath: string;
   tempPath: string;
   fileName: string;
@@ -172,8 +179,9 @@ export class SegmentedDownloader extends EventEmitter {
     super();
     // The URL a download STARTED from (e.g. huggingface.co/.../resolve/...)
     // usually redirects to a signed CDN URL that expires. Keep the original
-    // so a 403 late in a huge download can re-resolve a fresh one.
-    this.originalUrl = opts.url;
+    // so a 403 late in a huge download can re-resolve a fresh one. It comes
+    // from state.sourceUrl so it survives restarts and pause/resume.
+    this.originalUrl = opts.sourceUrl || opts.url;
     this.seg = {
       index: state.id,
       file: null,
@@ -414,7 +422,11 @@ export class SegmentedDownloader extends EventEmitter {
     this.lastSignedRefresh = Date.now();
     try {
       const info = await this.probe(this.originalUrl);
-      if (info.finalUrl) (this.seg.opts as { url: string }).url = info.finalUrl;
+      if (info.finalUrl) {
+        (this.seg.opts as { url: string }).url = info.finalUrl;
+        // persist the fresh signed URL so a later restart/resume starts warm
+        this.state.url = info.finalUrl;
+      }
       if (process.env.PHOTON_DEBUG) console.error("[dbg] signed URL refreshed");
     } catch {
       /* origin unreachable right now: the retry loop keeps trying */

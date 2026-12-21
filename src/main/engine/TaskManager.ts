@@ -114,7 +114,7 @@ export class TaskManager extends EventEmitter {
         speedBps: 0,
         createdAt: Date.now(),
       },
-      { url, filePath: "", tempPath: "", connections: this.opts.maxConnections, headers }
+      { url, sourceUrl: url, filePath: "", tempPath: "", connections: this.opts.maxConnections, headers }
     );
 
     // Probe first to learn the filename, then decide destination (like IDM's
@@ -137,6 +137,9 @@ export class TaskManager extends EventEmitter {
     const state: TaskState = {
       id,
       url: info.finalUrl,
+      // pre-redirect original URL — survives restarts so expired signed CDN
+      // URLs can always be re-resolved on resume (HuggingFace etc.)
+      sourceUrl: url,
       filePath,
       tempPath,
       fileName,
@@ -152,6 +155,7 @@ export class TaskManager extends EventEmitter {
 
     const dl2 = new SegmentedDownloader(state, {
       url: info.finalUrl,
+      sourceUrl: url,
       filePath,
       tempPath,
       connections: this.opts.maxConnections,
@@ -225,6 +229,7 @@ export class TaskManager extends EventEmitter {
     t.state.status = "queued";
     const dl = SegmentedDownloader.resumeFrom(t.state, {
       url: t.state.url,
+      sourceUrl: t.state.sourceUrl,
       filePath: t.state.filePath,
       tempPath: t.state.tempPath,
       connections: this.opts.maxConnections,

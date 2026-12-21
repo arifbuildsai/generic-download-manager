@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Three.js Solar System</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // Scene setup
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 3000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // Controls
+        const controls = new OrbitControls(camera, renderer.domElement);
+        camera.position.set(0, 150, 300);
+        controls.update();
+
+        // Lighting
+        // 1. Ambient Light: Provides a base level of light so dark sides aren't pitch black
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7); 
+        scene.add(ambientLight);
+
+        // 2. Point Light (Sunlight): Emits light from the center
+        const sunLight = new THREE.PointLight(0xffffff, 10000, 1500); 
+        sunLight.position.set(0, 0, 0);
+        scene.add(sunLight);
+
+        // Starfield
+        const starGeometry = new THREE.BufferGeometry();
+        const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.7 });
+        const starVertices = [];
+        for (let i = 0; i < 15000; i++) {
+            const x = (Math.random() - 0.5) * 3000;
+            const y = (Math.random() - 0.5) * 3000;
+            const z = (Math.random() - 0.5) * 3000;
+            starVertices.push(x, y, z);
+        }
+        starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starVertices, 3));
+        const stars = new THREE.Points(starGeometry, starMaterial);
+        scene.add(stars);
+
+        // Sun
+        const sunGeometry = new THREE.SphereGeometry(20, 32, 32);
+        const sunMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0xffcc00, 
+            emissive: 0xffaa00, 
+            emissiveIntensity: 2 
+        });
+        const sun = new THREE.Mesh(sunGeometry, sunMaterial);
+        scene.add(sun);
+
+        // Sun Glow Effect
+        const glowGeometry = new THREE.SphereGeometry(25, 32, 32);
+        const glowMaterial = new THREE.MeshBasicMaterial({ 
+            color: 0xffaa00, 
+            transparent: true, 
+            opacity: 0.2 
+        });
+        const sunGlow = new THREE.Mesh(glowGeometry, glowMaterial);
+        scene.add(sunGlow);
+
+        // Planet Data: [name, radius, distance, color, orbitSpeed, rotationSpeed]
+        const planetsData = [
+            { name: "Mercury", radius: 2.5, distance: 40, color: 0xaaaaaa, orbitSpeed: 0.03, rotationSpeed: 0.01 },
+            { name: "Venus", radius: 5, distance: 60, color: 0xffcc33, orbitSpeed: 0.015, rotationSpeed: 0.005 },
+            { name: "Earth", radius: 5.5, distance: 85, color: 0x2233ff, orbitSpeed: 0.01, rotationSpeed: 0.02 },
+            { name: "Mars", radius: 3.5, distance: 110, color: 0xff4400, orbitSpeed: 0.008, rotationSpeed: 0.018 },
+            { name: "Jupiter", radius: 14, distance: 160, color: 0xd2b48c, orbitSpeed: 0.004, rotationSpeed: 0.04 },
+            { name: "Saturn", radius: 12, distance: 210, color: 0xf4a460, orbitSpeed: 0.002, rotationSpeed: 0.038, hasRings: true },
+            { name: "Uranus", radius: 8, distance: 255, color: 0x87ceeb, orbitSpeed: 0.0015, rotationSpeed: 0.03 },
+            { name: "Neptune", radius: 7.5, distance: 290, color: 0x0000ff, orbitSpeed: 0.001, rotationSpeed: 0.032 }
+        ];
+
+        const planets = [];
+
+        planetsData.forEach(data => {
+            // Planet Mesh
+            const geometry = new THREE.SphereGeometry(data.radius, 32, 32);
+            const material = new THREE.MeshStandardMaterial({ 
+                color: data.color,
+                roughness: 0.5,
+                metalness: 0.2
+            });
+            const mesh = new THREE.Mesh(geometry, material);
+            
+            // Group for orbit rotation
+            const orbitGroup = new THREE.Group();
+            scene.add(orbitGroup);
+            
+            // Position the planet in the group
+            mesh.position.x = data.distance;
+            orbitGroup.add(mesh);
+
+            // Orbit Line
+            const orbitPathGeometry = new THREE.RingGeometry(data.distance - 0.2, data.distance + 0.2, 128);
+            const orbitPathMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.15 });
+            const orbitPath = new THREE.Mesh(orbitPathGeometry, orbitPathMaterial);
+            orbitPath.rotation.x = Math.PI / 2;
+            scene.add(orbitPath);
+
+            // Saturn's Rings
+            if (data.hasRings) {
+                const ringGeometry = new THREE.RingGeometry(data.radius + 3, data.radius + 10, 64);
+                const ringMaterial = new THREE.MeshStandardMaterial({ 
+                    color: 0xaaaaaa, 
+                    side: THREE.DoubleSide, 
+                    transparent: true, 
+                    opacity: 0.6 
+                });
+                const ring = new THREE.Mesh(ringGeometry, ringMaterial);
+                ring.rotation.x = Math.PI / 2.5;
+                mesh.add(ring);
+            }
+
+            planets.push({
+                mesh,
+                orbitGroup,
+                orbitSpeed: data.orbitSpeed,
+                rotationSpeed: data.rotationSpeed
+            });
+        });
+
+        // Animation Loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Rotate Sun
+            sun.rotation.y += 0.005;
+            sunGlow.scale.setScalar(1 + Math.sin(Date.now() * 0.002) * 0.02); // Slight pulse effect
+
+            // Update Planets
+            planets.forEach(planet => {
+                planet.orbitGroup.rotation.y += planet.orbitSpeed;
+                planet.mesh.rotation.y += planet.rotationSpeed;
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
