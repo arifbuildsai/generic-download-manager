@@ -20,7 +20,7 @@ const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest
   const ok = state.status === "completed"
     && state.segments.length === 1
     && state.resumable === false
-    && sha(dest) === sha(path.join(os.tmpdir(), "GDM-ref.bin"));
+    && sha(dest) === sha(path.join(os.tmpdir(), "GDM-ref-12.bin"));
   console.log(`single-stream ${((Date.now() - t0) / 1000).toFixed(2)}s segments=${state.segments.length} resumable=${state.resumable} size=${state.fileSize}`);
   console.log(ok ? "NORANGE OK" : "NORANGE FAILED");
   process.exit(ok ? 0 : 1);

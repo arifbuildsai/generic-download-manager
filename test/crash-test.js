@@ -68,7 +68,7 @@ const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest
   await Promise.race([done, sleep(120000)]);
   const secs = (Date.now() - t0) / 1000;
 
-  const hashOK = state.status === "completed" && sha(dest) === sha(path.join(os.tmpdir(), "GDM-ref.bin"));
+  const hashOK = state.status === "completed" && sha(dest) === sha(path.join(os.tmpdir(), "GDM-ref-12.bin"));
   const checks = {
     checkpointSaved: crashSegs > 0,
     crashedMidway: crashBytes > 0 && crashBytes < crashFileSize,

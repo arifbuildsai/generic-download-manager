@@ -62,7 +62,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const finished = state.status === "completed";
   const finalHash = finished ? sha(dest) : null;
-  const ref = sha(path.join(os.tmpdir(), "GDM-ref.bin"));
+  const ref = sha(path.join(os.tmpdir(), "GDM-ref-12.bin"));
 
   const checks2 = {
     resumedToCompletion: finished,

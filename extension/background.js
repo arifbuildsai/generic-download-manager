@@ -109,13 +109,17 @@ async function settledItem(item) {
 }
 
 async function takeover(created) {
-  const firstUrl = created.finalUrl || created.url || "";
+  const firstUrl = created.url || created.finalUrl || "";
   if (!/^https?:/i.test(firstUrl)) return;
   // GDM is not a torrent client: keep .torrent downloads in the browser
   if (/\.torrent(?:$|\?)/i.test(firstUrl)) return;
 
   const item = await settledItem(created);
-  const url = item.finalUrl || item.url || firstUrl;
+  // Prefer Chrome's ORIGINAL url (the page's resolve/redirect source, e.g.
+  // huggingface.co/.../resolve/...). finalUrl is the already-signed CDN link
+  // which EXPIRES — GDM re-resolves redirects itself, so handing it the
+  // signed URL permanently orphans the download once the signature dies.
+  const url = item.url || item.finalUrl || firstUrl;
   const base = item.filename ? item.filename.split(/[\\/]/).pop() : "";
 
   const payload = {

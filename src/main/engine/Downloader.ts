@@ -245,6 +245,9 @@ export class SegmentedDownloader extends EventEmitter {
     st.status = "connecting";
     this.emit("update", st);
     dbg("probing...");
+    // A takeover source may be an already-signed CDN URL: if it redirects,
+    // remember WHERE it came from so expiry can always be re-resolved.
+    await this.ensureResolvableSource();
     const info = this.opts.probed ?? (await this.probe());
     dbg(`probe done size=${info.size} resumable=${info.resumable}`);
     st.resumable = info.resumable;
@@ -420,6 +423,9 @@ export class SegmentedDownloader extends EventEmitter {
   private async refreshSignedUrl(): Promise<void> {
     if (!this.originalUrl || Date.now() - this.lastSignedRefresh < 30_000) return;
     this.lastSignedRefresh = Date.now();
+    // the stored source may itself turn out to be a signed URL (takeover):
+    // each refresh first walks one redirect level back if needed
+    await this.ensureResolvableSource();
     try {
       const info = await this.probe(this.originalUrl);
       if (info.finalUrl) {
@@ -430,6 +436,50 @@ export class SegmentedDownloader extends EventEmitter {
       if (process.env.PHOTON_DEBUG) console.error("[dbg] signed URL refreshed");
     } catch {
       /* origin unreachable right now: the retry loop keeps trying */
+    }
+  }
+
+  /**
+   * A takeover download can arrive with an ALREADY-REDIRECTED signed URL
+   * (Chrome resolves huggingface.co/.../resolve/... to a signed CDN link).
+   * If that URL itself redirects to a different host, it is not the stable
+   * origin: follow it once and store the redirect source as the real
+   * originalUrl so expired signatures can be re-resolved forever.
+   */
+  private async ensureResolvableSource(): Promise<void> {
+    const src = this.originalUrl;
+    if (!src) return;
+    // already a stable origin (huggingface.co/.../resolve/..., a GitHub
+    // release, any non-signed link): nothing to fix
+    if (!/Expires=|Signature=|Key-Pair-Id=|X-Amz-/i.test(src)) return;
+    try {
+      const head = await new Promise<string>((resolve) => {
+        let redirects = 0;
+        const walk = (url: string) => {
+          if (redirects > 5) return resolve(url);
+          httpGet(
+            url,
+            { ...(this.opts.headers || {}), Range: "bytes=0-0" },
+            () => {},
+            () => resolve(url),
+            (res) => {
+              if (res.statusCode! >= 300 && res.statusCode! < 400 && res.headers.location) {
+                redirects++;
+                res.resume();
+                walk(new URL(res.headers.location as string, url).toString());
+                return false;
+              }
+              res.resume();
+              resolve(url);
+              return false;
+            }
+          );
+        };
+        walk(src);
+      });
+      if (head !== src) this.originalUrl = head;
+    } catch {
+      /* keep the current source; the retry loop keeps the download alive */
     }
   }
 
@@ -444,6 +494,16 @@ export class SegmentedDownloader extends EventEmitter {
         ? {}
         : { Range: to === Number.MAX_SAFE_INTEGER - 1 ? `bytes=${from}-` : `bytes=${from}-${to}` };
       const wholeStream = !("Range" in rangeHeader);
+      // Exhausted retries with work still left: surface a REAL state instead
+      // of silently dying while the task keeps showing "downloading" at 0 B/s.
+      // Marking the task error lets the user hit Resume (and the engine heals
+      // expired signed URLs on the next start).
+      if (attempt === RETRIES - 1) {
+        st.status = "error";
+        st.error = `segment ${segment.start}-${segment.end} failed after ${RETRIES} retries`;
+        this.emit("update", st);
+        return;
+      }
       // per-request, per-worker: must never be shared between workers, or one
       // worker's clean EOF would truncate another worker's segment
       let naturalEnd = false;
