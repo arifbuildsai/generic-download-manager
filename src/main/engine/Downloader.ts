@@ -494,15 +494,13 @@ export class SegmentedDownloader extends EventEmitter {
         ? {}
         : { Range: to === Number.MAX_SAFE_INTEGER - 1 ? `bytes=${from}-` : `bytes=${from}-${to}` };
       const wholeStream = !("Range" in rangeHeader);
-      // Exhausted retries with work still left: surface a REAL state instead
-      // of silently dying while the task keeps showing "downloading" at 0 B/s.
-      // Marking the task error lets the user hit Resume (and the engine heals
-      // expired signed URLs on the next start).
+      // Exhausted retries with work still left: surface WHY instead of
+      // failing silently — but do NOT flip the whole task to error here:
+      // other workers are usually still healthy and a respawned worker will
+      // re-claim this segment (and heal an expired URL) on its next attempt.
       if (attempt === RETRIES - 1) {
-        st.status = "error";
-        st.error = `segment ${segment.start}-${segment.end} failed after ${RETRIES} retries`;
+        st.error = `segment ${segment.start}-${segment.end} failed after ${RETRIES} retries — still retrying in background`;
         this.emit("update", st);
-        return;
       }
       // per-request, per-worker: must never be shared between workers, or one
       // worker's clean EOF would truncate another worker's segment
