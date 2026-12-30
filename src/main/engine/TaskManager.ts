@@ -80,7 +80,9 @@ export class TaskManager extends EventEmitter {
     for (const f of files.filter((x) => x.endsWith(".task.json"))) {
       try {
         const raw = await fsp.readFile(path.join(this.opts.tempDir, f), "utf8");
-        const st: TaskState = JSON.parse(raw);
+        // strip a UTF-8 BOM if present: hand-edited or PowerShell-written
+        // state files otherwise fail to parse and silently vanish from the UI
+        const st: TaskState = JSON.parse(raw.replace(/^\uFEFF/, ""));
         if (st.status === "downloading" || st.status === "connecting") st.status = "paused";
         this.tasks.set(st.id, { state: st });
         this.emit("update", st);
